@@ -8,7 +8,7 @@ Every secret scanner was built for Git. ClassiFinder is built for the text that 
 
 This repository is the server behind [api.classifinder.ai](https://api.classifinder.ai). It's MIT-licensed, and the same code ships as a self-host Docker image.
 
-- **469 detection patterns** — cloud, AI/LLM providers, payments, VCS and package registries, databases, comms and observability tools, identity, generic high-entropy credentials, plus prompt-injection markers mapped to the [SAFE-MCP](https://github.com/safe-mcp/safe-mcp) technique catalog.
+- **484 detection patterns** — cloud, AI/LLM providers, payments, VCS and package registries, databases, comms and observability tools, identity, generic high-entropy credentials, plus prompt-injection markers mapped to the [SAFE-MCP](https://github.com/safe-mcp/safe-mcp) technique catalog.
 - **Stateless by design** — no database of scanned text, no request-body logging, and full secret values never leave the server.
 - **Runs anywhere** — hosted API, one `docker run`, or from source.
 
