@@ -8902,6 +8902,24 @@ PATTERN_TEST_CASES: dict[str, dict] = {
         ],
         "min_confidence": 0.85,
     },
+    # ── 2026-12-05 — Scrapfly API key ('scp-live-' / 'scp-test-' + 32 lowercase hex) ──
+    # SYNTHETIC hex (SHA-256 over 'classifinder-scrapfly-synthetic-<n>', first 32), split so
+    # no contiguous key literal sits in source.
+    # Source: https://github.com/scrapfly/python-scrapfly/blob/master/scripts/check-internal-refs.sh
+    "scrapfly_api_key": {
+        "positives": [
+            "SCRAPFLY_API_KEY=scp" + "-live-" + "43e52db516d77ec82b07c1d9dbe01d1e",
+            'client = ScrapflyClient(key="scp' + '-test-' + '28615776be3923b9d1419ec5d610ef3a")',
+        ],
+        "negatives": [
+            # 31-hex body; uppercase hex; unknown environment tag; prose.
+            "SCRAPFLY_API_KEY=scp" + "-live-" + "43e52db516d77ec82b07c1d9dbe01d1",
+            "SCRAPFLY_API_KEY=scp" + "-live-" + "43E52DB516D77EC82B07C1D9DBE01D1E",
+            "SCRAPFLY_API_KEY=scp" + "-prod-" + "43e52db516d77ec82b07c1d9dbe01d1e",
+            "Scrapfly API keys start with scp-live- followed by 32 hex characters",
+        ],
+        "min_confidence": 0.90,
+    },
 }
 
 # fmt: on
