@@ -26147,3 +26147,103 @@ def test_gitalk_no_superlinear_on_repeated_constructor():
     t0 = time.perf_counter()
     scan(text)
     assert time.perf_counter() - t0 < 2.0
+
+
+# ═══════════════════════════════════════════════
+# SCRAPFLY API KEY (2026-12-05)
+# ═══════════════════════════════════════════════
+# 'scp-live-' / 'scp-test-' + exactly 32 lowercase hex, per the vendor's own
+# internal-refs guard regex. SYNTHETIC bodies (SHA-256 over
+# 'classifinder-scrapfly-synthetic-<n>', first 32 hex), split so no scannable
+# key literal exists in source.
+# Source: https://github.com/scrapfly/python-scrapfly/blob/master/scripts/check-internal-refs.sh
+_SCP_HEX = "43e52db516d77ec82b07c1d9dbe01d1e"
+_SCP_HEX2 = "28615776be3923b9d1419ec5d610ef3a"
+_SCP_LIVE = "scp" + "-live-" + _SCP_HEX
+_SCP_TEST = "scp" + "-test-" + _SCP_HEX2
+
+
+def _scp(text):
+    return [f for f in scan(text, min_confidence=0.01) if f.type == "scrapfly_api_key"]
+
+
+def test_scrapfly_api_key_fixture_widths():
+    assert len(_SCP_HEX) == 32 and len(_SCP_HEX2) == 32
+    assert len(_SCP_LIVE) == 41 and len(_SCP_TEST) == 41
+
+
+@pytest.mark.parametrize(
+    "text,tok",
+    [
+        ("SCRAPFLY_API_KEY=" + _SCP_LIVE, _SCP_LIVE),
+        ("export SCRAPFLY_API_KEY='" + _SCP_TEST + "'", _SCP_TEST),
+        ('client = ScrapflyClient(key="' + _SCP_LIVE + '")', _SCP_LIVE),
+        ("https://api.scrapfly.io/scrape?key=" + _SCP_LIVE + "&url=https%3A%2F%2Fexample.com", _SCP_LIVE),
+        ('{"scrapfly": {"api_key": "' + _SCP_TEST + '"}}', _SCP_TEST),
+        # Bare key with no context — the literal prefix + fixed width is the anchor.
+        (_SCP_LIVE, _SCP_LIVE),
+    ],
+)
+def test_scrapfly_api_key_true_positives(text, tok):
+    matched = _scp(text)
+    assert len(matched) == 1
+    assert matched[0].confidence >= 0.90
+    assert matched[0].severity == "high"
+    assert matched[0].provider == "scrapfly"
+    assert text[matched[0].span_start : matched[0].span_end] == tok
+
+
+def test_scrapfly_test_environment_key_is_not_a_test_value():
+    """'scp-test-' is the vendor's test-environment key, still a real credential."""
+    matched = _scp("SCRAPFLY_API_KEY=" + _SCP_TEST)
+    assert len(matched) == 1
+    assert matched[0].confidence >= 0.90
+    assert matched[0].is_likely_test_value is False
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        # Body one short / one long.
+        "SCRAPFLY_API_KEY=scp" + "-live-" + _SCP_HEX[:-1],
+        "SCRAPFLY_API_KEY=" + _SCP_LIVE + "0",
+        # Uppercase hex is not the vendor alphabet.
+        "SCRAPFLY_API_KEY=scp" + "-live-" + _SCP_HEX.upper(),
+        # Non-hex character in the body.
+        "SCRAPFLY_API_KEY=scp" + "-live-" + _SCP_HEX[:-1] + "g",
+        # Unknown environment tag.
+        "SCRAPFLY_API_KEY=scp" + "-prod-" + _SCP_HEX,
+        # Embedded after a word character.
+        "my" + _SCP_LIVE,
+        # The scp command is not a key.
+        "scp -r live-backup user@host:/srv/" + _SCP_HEX,
+        # Prose naming the format.
+        "Scrapfly API keys look like scp-live-<32 hex>",
+    ],
+)
+def test_scrapfly_api_key_true_negatives(text):
+    assert _scp(text) == []
+
+
+@pytest.mark.parametrize(
+    "tok",
+    [
+        # The vendor's own allowlisted placeholder shape, scp-(live|test)-0{32}.
+        "scp" + "-live-" + "0" * 32,
+        "scp" + "-test-" + "0" * 32,
+        "scp" + "-live-" + "a" * 32,
+        "scp" + "-live-" + "0123456789abcdef" * 2,
+    ],
+)
+def test_scrapfly_api_key_placeholders_are_test_values(tok):
+    matched = _scp("SCRAPFLY_API_KEY=" + tok)
+    assert len(matched) == 1
+    assert matched[0].confidence <= 0.20
+
+
+def test_scrapfly_api_key_is_typed_scrapfly_not_generic():
+    """In an env assignment the key is reported as Scrapfly, not generic."""
+    types = {f.type for f in scan("SCRAPFLY_API_KEY=" + _SCP_LIVE, min_confidence=0.01)}
+    assert "scrapfly_api_key" in types
+    assert "generic_api_key_env" not in types
+    assert "generic_high_entropy" not in types
