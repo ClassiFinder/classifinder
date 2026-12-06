@@ -8920,6 +8920,25 @@ PATTERN_TEST_CASES: dict[str, dict] = {
         ],
         "min_confidence": 0.90,
     },
+    # ── 2026-12-06 — Crunchy Bridge API key ('cbkey_' + 43 base64url = 49 chars) ──
+    # SYNTHETIC bodies (unpadded base64url of SHA-256 over
+    # 'classifinder-crunchybridge-synthetic-<n>'), split so no contiguous key literal
+    # sits in source.
+    # Source: https://docs.crunchybridge.com/api-concepts/getting-started
+    "crunchy_bridge_api_key": {
+        "positives": [
+            "CRUNCHY_API_KEY=cbkey" + "_" + "EEGtXDG9JeRvM4HXsktLVAK4cJa2eK5aNKRMJWZa4sc",
+            'curl -H "Authorization: Bearer cbkey' + '_' + 'Sa_eL9X10vpzQmYho2zekmwlXtpQXqU5Evgf2VBHWo0"',
+        ],
+        "negatives": [
+            # 42-char body; '+' in body; the vendor's short fixture placeholder; prose.
+            "CRUNCHY_API_KEY=cbkey" + "_" + "EEGtXDG9JeRvM4HXsktLVAK4cJa2eK5aNKRMJWZa4s",
+            "CRUNCHY_API_KEY=cbkey" + "_" + "EEGtXDG9JeRvM4HXsktL+AK4cJa2eK5aNKRMJWZa4sc",
+            "CRUNCHY_API_KEY=cbkey" + "_secret",
+            "Crunchy Bridge API keys start with cbkey_ followed by 43 characters",
+        ],
+        "min_confidence": 0.90,
+    },
 }
 
 # fmt: on

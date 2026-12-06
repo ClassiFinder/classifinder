@@ -26247,3 +26247,109 @@ def test_scrapfly_api_key_is_typed_scrapfly_not_generic():
     assert "scrapfly_api_key" in types
     assert "generic_api_key_env" not in types
     assert "generic_high_entropy" not in types
+
+
+# ═══════════════════════════════════════════════
+# CRUNCHY BRIDGE API KEY (2026-12-06)
+# ═══════════════════════════════════════════════
+# 'cbkey_' + exactly 43 base64url characters (49 in all), per the vendor's API
+# docs example; the prefix is enforced by the vendor's own CLI and Terraform
+# provider. SYNTHETIC bodies (unpadded base64url of SHA-256 over
+# 'classifinder-crunchybridge-synthetic-<n>'), split so no scannable key
+# literal exists in source.
+# Source: https://docs.crunchybridge.com/api-concepts/getting-started
+_CB_BODY = "EEGtXDG9JeRvM4HXsktLV" + "AK4cJa2eK5aNKRMJWZa4sc"
+_CB_BODY2 = "29ZhDmbFAXXqXCGChJ6Vc" + "ibXSrg-LpIURC-Y-mWGBCc"
+_CB_KEY = "cbkey" + "_" + _CB_BODY
+_CB_KEY2 = "cbkey" + "_" + _CB_BODY2
+# The key printed in the vendor's own API docs.
+_CB_DOCS_KEY = "cbkey" + "_" + "Z8b1Vob2vx7TbT8Fqlgx" + "UAqZruRBLJRMBJKB_thw4uY"
+
+
+def _cb(text):
+    return [f for f in scan(text, min_confidence=0.01) if f.type == "crunchy_bridge_api_key"]
+
+
+def test_crunchy_bridge_api_key_fixture_widths():
+    assert len(_CB_BODY) == 43 and len(_CB_BODY2) == 43
+    assert len(_CB_KEY) == 49 and len(_CB_KEY2) == 49 and len(_CB_DOCS_KEY) == 49
+
+
+@pytest.mark.parametrize(
+    "text,tok",
+    [
+        ("CRUNCHY_API_KEY=" + _CB_KEY, _CB_KEY),
+        ("export CB_API_KEY='" + _CB_KEY2 + "'", _CB_KEY2),
+        ('curl -H "Authorization: Bearer ' + _CB_KEY + '" https://api.crunchybridge.com/clusters', _CB_KEY),
+        ('provider "crunchybridge" {\n  application_secret = "' + _CB_KEY2 + '"\n}', _CB_KEY2),
+        ('{"crunchybridge": {"api_key": "' + _CB_KEY + '"}}', _CB_KEY),
+        # Body containing '-' and '_' (base64url alphabet).
+        ("CRUNCHY_API_KEY=" + _CB_KEY2, _CB_KEY2),
+        # Bare key with no context — the literal prefix + fixed width is the anchor.
+        (_CB_KEY, _CB_KEY),
+    ],
+)
+def test_crunchy_bridge_api_key_true_positives(text, tok):
+    matched = _cb(text)
+    assert len(matched) == 1
+    assert matched[0].confidence >= 0.90
+    assert matched[0].severity == "high"
+    assert matched[0].provider == "crunchy_bridge"
+    assert matched[0].is_likely_test_value is False
+    assert text[matched[0].span_start : matched[0].span_end] == tok
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        # Body one short / one long.
+        "CRUNCHY_API_KEY=cbkey" + "_" + _CB_BODY[:-1],
+        "CRUNCHY_API_KEY=" + _CB_KEY + "A",
+        # A trailing base64url '-' or '_' means a longer body, not this key.
+        "CRUNCHY_API_KEY=" + _CB_KEY + "-",
+        "CRUNCHY_API_KEY=" + _CB_KEY + "_",
+        # Standard-base64 characters are not the vendor alphabet.
+        "CRUNCHY_API_KEY=cbkey" + "_" + _CB_BODY[:20] + "+" + _CB_BODY[21:],
+        "CRUNCHY_API_KEY=cbkey" + "_" + _CB_BODY[:20] + "/" + _CB_BODY[21:],
+        # Wrong case / missing underscore in the prefix.
+        "CRUNCHY_API_KEY=CBKEY" + "_" + _CB_BODY,
+        "CRUNCHY_API_KEY=cbkey" + "-" + _CB_BODY,
+        # Embedded after a word character.
+        "my" + _CB_KEY,
+        # The short placeholder used in the vendor's own test fixtures.
+        "CRUNCHY_API_KEY=cbkey" + "_secret",
+        # Prose naming the format.
+        "Crunchy Bridge API keys start with cbkey_ followed by 43 characters",
+    ],
+)
+def test_crunchy_bridge_api_key_true_negatives(text):
+    assert _cb(text) == []
+
+
+@pytest.mark.parametrize(
+    "tok",
+    [
+        _CB_DOCS_KEY,
+        "cbkey" + "_" + "x" * 43,
+        "cbkey" + "_" + "X" * 43,
+        "cbkey" + "_" + "0" * 43,
+    ],
+)
+def test_crunchy_bridge_api_key_placeholders_are_test_values(tok):
+    matched = _cb("export CRUNCHY_API_KEY=" + tok)
+    assert len(matched) == 1
+    assert matched[0].confidence <= 0.20
+    assert matched[0].is_likely_test_value is True
+
+
+def test_crunchy_bridge_api_key_is_typed_crunchy_bridge_not_generic():
+    """In an env assignment or Bearer header the key is reported as Crunchy Bridge."""
+    for text in (
+        "CRUNCHY_API_KEY=" + _CB_KEY,
+        "Authorization: Bearer " + _CB_KEY,
+    ):
+        types = {f.type for f in scan(text, min_confidence=0.01)}
+        assert "crunchy_bridge_api_key" in types
+        assert "generic_api_key_env" not in types
+        assert "generic_high_entropy" not in types
+        assert "bearer_token" not in types
