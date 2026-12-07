@@ -26476,3 +26476,466 @@ def test_cloudflare_tunnel_token_is_typed_tunnel_not_generic_or_jwt():
     ):
         types = {f.type for f in scan(text, min_confidence=0.01)}
         assert types == {"cloudflare_tunnel_token"}
+
+
+# ═══════════════════════════════════════════════
+# 2026-12-07 WEEKLY BATCH
+# ═══════════════════════════════════════════════
+# Anthropic OAuth refresh token, Tuist API token, Upstash QStash token + signing
+# key, Buildkite agent job token, Blynk device token (URL), ThingsBoard provision
+# key/secret, Infura API key (URL), MapTiler API key (URL), Gradle hardcoded
+# repository credentials. Every body is SYNTHETIC (alphabet sequences, or base64
+# of synthetic JSON), split so no scannable token literal exists in source.
+_WK7_ALPHA = "AbCdEfGhIjKlMnOpQrStUvWxYz0123456789"
+
+
+def _wk7(text, pid, min_confidence=0.01):
+    return [f for f in scan(text, min_confidence=min_confidence) if f.type == pid]
+
+
+def _wk7_types(text):
+    return {f.type for f in scan(text, min_confidence=0.01)}
+
+
+# ── Anthropic OAuth refresh token ('sk-ant-ort01-' + 80-200 base64url) ──
+# Source: https://github.com/gitleaks/gitleaks/issues/2158
+_ANT_ORT = "sk-ant-" + "ort01-" + (_WK7_ALPHA + "_-" + _WK7_ALPHA + _WK7_ALPHA)[:95]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        '{"claudeAiOauth": {"refreshToken": "' + _ANT_ORT + '"}}',
+        "CLAUDE_REFRESH_TOKEN=" + _ANT_ORT,
+        _ANT_ORT,
+    ],
+)
+def test_anthropic_oauth_refresh_token_true_positives(text):
+    matched = _wk7(text, "anthropic_oauth_refresh_token")
+    assert len(matched) == 1
+    assert matched[0].confidence >= 0.95
+    assert matched[0].severity == "critical"
+    assert matched[0].provider == "anthropic"
+    assert text[matched[0].span_start : matched[0].span_end] == _ANT_ORT
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "sk-ant-" + "ort01-" + _WK7_ALPHA[:30],  # far too short
+        "sk-ant-" + "ort01-" + ((_WK7_ALPHA * 6)[:201]),  # longer than 200
+        "x" + _ANT_ORT,  # word-attached
+        "sk-ant-" + "oat01-" + (_WK7_ALPHA * 3)[:95],  # access-token sibling, not this pattern
+    ],
+)
+def test_anthropic_oauth_refresh_token_true_negatives(text):
+    assert _wk7(text, "anthropic_oauth_refresh_token") == []
+
+
+def test_anthropic_oauth_refresh_token_masks_are_test_values():
+    matched = _wk7("refreshToken=sk-ant-" + "ort01-" + "x" * 95, "anthropic_oauth_refresh_token")
+    assert len(matched) == 1
+    assert matched[0].confidence <= 0.20
+    assert matched[0].is_likely_test_value is True
+
+
+def test_anthropic_oauth_refresh_token_does_not_collide_with_api_or_admin_keys():
+    """The refresh token is typed as its own id; the sibling Anthropic key patterns
+    and the generic catch-alls do not claim it, and they keep their own keys."""
+    types = _wk7_types("ANTHROPIC_REFRESH=" + _ANT_ORT)
+    assert "anthropic_oauth_refresh_token" in types
+    assert not types & {"anthropic_api_key", "anthropic_admin_api_key",
+                        "generic_api_key_env", "generic_high_entropy"}
+    api_key = "sk-ant-" + "api03-" + (_WK7_ALPHA * 3)[:93] + "AA"
+    assert "anthropic_oauth_refresh_token" not in _wk7_types("ANTHROPIC_API_KEY=" + api_key)
+
+
+# ── Tuist API token ('tuist_' + UUID + '_' + 27 base64 + '=') ──
+# Source: https://github.com/tuist/tuist/blob/main/server/lib/tuist/accounts.ex
+_TUIST = "tuist_" + "0189abcd-ef01-7234-89ab-cdef01234567" + "_" + _WK7_ALPHA[:27] + "="
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["TUIST_TOKEN=" + _TUIST, 'env:\n  TUIST_CONFIG_TOKEN: "' + _TUIST + '"', _TUIST],
+)
+def test_tuist_api_token_true_positives(text):
+    matched = _wk7(text, "tuist_api_token")
+    assert len(matched) == 1
+    assert matched[0].confidence >= 0.95
+    assert matched[0].severity == "high"
+    assert text[matched[0].span_start : matched[0].span_end] == _TUIST
+    assert not _wk7_types(text) & {"generic_api_key_env", "generic_high_entropy"}
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "TUIST_TOKEN=" + _TUIST[:-1],  # no '=' padding
+        "TUIST_TOKEN=" + _TUIST + "A",  # longer body
+        "TUIST_TOKEN=tuist_" + "webhook_" + _WK7_ALPHA,  # scoped non-UUID token
+        "TUIST_TOKEN=tuist_" + "0189abcd-ef01-7234-89ab" + "_" + _WK7_ALPHA[:27] + "=",
+    ],
+)
+def test_tuist_api_token_true_negatives(text):
+    assert _wk7(text, "tuist_api_token") == []
+
+
+def test_tuist_api_token_masks_are_test_values():
+    tok = "tuist_" + "00000000-0000-0000-0000-000000000000" + "_" + "0" * 27 + "="
+    matched = _wk7("TUIST_TOKEN=" + tok, "tuist_api_token")
+    assert len(matched) == 1 and matched[0].confidence <= 0.20
+
+
+# ── Upstash QStash token (base64 of {"UserID":...,"Password":...}) ──
+# Source: https://upstash.com/docs/qstash/howto/local-development
+_QSTASH = _wk_b64.b64encode(
+    b'{"UserID":"0189abcd-ef01-7234-89ab-cdef01234567",'
+    b'"Password":"abcdef0123456789abcdef0123456789"}'
+).decode()
+_QSTASH_DEV = "eyJVc2VySUQiOiJkZWZhdWx0VXNlciIsIlBhc3N3b3Jk" + "IjoiZGVmYXVsdFBhc3N3b3JkIn0="
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "QSTASH_TOKEN=" + _QSTASH,
+        'curl -H "Authorization: Bearer ' + _QSTASH + '" https://qstash.upstash.io/v2/publish/x',
+        _QSTASH,
+        "QSTASH_TOKEN=" + _QSTASH.replace("+", "-").replace("/", "_").rstrip("="),  # url-safe, unpadded
+    ],
+)
+def test_upstash_qstash_token_true_positives(text):
+    matched = _wk7(text, "upstash_qstash_token")
+    assert len(matched) == 1
+    assert matched[0].confidence >= 0.90
+    assert matched[0].severity == "high"
+    assert matched[0].provider == "upstash"
+
+
+def test_upstash_qstash_token_fixture_width():
+    assert _QSTASH.startswith("eyJVc2VySUQiOi") and len(_QSTASH) == 128
+
+
+def test_upstash_qstash_token_dev_server_token_not_reported():
+    """The vendor's 72-char dev-server token is below the 100-char floor (and is a
+    known test value as well)."""
+    assert _wk7("QSTASH_TOKEN=" + _QSTASH_DEV, "upstash_qstash_token") == []
+
+
+def test_upstash_qstash_token_does_not_collide_with_jwt():
+    """A JWT whose payload happens to start with the same JSON is a jwt_token, not a
+    QStash token; and a bare QStash token is not reported as a JWT."""
+    jwt = "eyJhbGciOiJIUzI1NiJ9." + _QSTASH.rstrip("=") + ".c2lnbmF0dXJlYWJj"
+    assert _wk7(jwt, "upstash_qstash_token") == []
+    types = _wk7_types("QSTASH_TOKEN=" + _QSTASH)
+    assert "upstash_qstash_token" in types
+    assert not types & {"jwt_token", "generic_api_key_env", "generic_high_entropy"}
+
+
+# ── Upstash QStash signing key ('sig_' + 27-28 alnum; context-gated) ──
+# Source: https://upstash.com/docs/qstash/howto/local-development
+_QSIG = "sig_" + _WK7_ALPHA[:28]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "QSTASH_CURRENT_SIGNING_KEY=" + _QSIG,
+        "QSTASH_NEXT_SIGNING_KEY=" + _QSIG[:-1],
+        'new Receiver({ currentSigningKey: "' + _QSIG + '" }) // qstash',
+    ],
+)
+def test_upstash_qstash_signing_key_true_positives_with_context(text):
+    matched = [f for f in scan(text) if f.type == "upstash_qstash_signing_key"]  # default 0.5
+    assert len(matched) == 1
+    assert matched[0].severity == "medium"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        # A random sig_ identifier with no QStash context stays below the default
+        # threshold (context gate, base 0.48).
+        "const sig_" + "HandleIncomingRequestPayload" + " = verify(req);",
+        "sig_" + _WK7_ALPHA[:28],
+    ],
+)
+def test_upstash_qstash_signing_key_bare_identifier_is_quiet(text):
+    assert [f for f in scan(text) if f.type == "upstash_qstash_signing_key"] == []
+    # It is still registered and reachable at a lower threshold.
+    assert len(_wk7(text, "upstash_qstash_signing_key")) == 1
+
+
+def test_upstash_qstash_signing_key_vendor_dev_keys_are_test_values():
+    for body in ("7kYjw48mhY7kAjqNGcy6cr29RJ6r", "5ZB6DVzB1wjE8S6rZ7eenA8Pdnhs"):
+        matched = _wk7("QSTASH_CURRENT_SIGNING_KEY=sig_" + body, "upstash_qstash_signing_key")
+        assert len(matched) == 1
+        assert matched[0].confidence <= 0.20
+        assert matched[0].is_likely_test_value is True
+
+
+def test_upstash_qstash_signing_key_beats_generic_in_env_assignment():
+    types = {f.type for f in scan("QSTASH_CURRENT_SIGNING_KEY=" + _QSIG)}
+    assert "upstash_qstash_signing_key" in types
+    assert "generic_api_key_env" not in types
+
+
+# ── Buildkite agent job token ('bkaj_' + 100-400 base64url) ──
+# Source: https://github.com/buildkite/docs/blob/main/data/content/buildkite_tokens.yaml
+_BKAJ = "bkaj_" + ((_WK7_ALPHA + "_-") * 10)[:333]
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["BUILDKITE_AGENT_ACCESS_TOKEN=" + _BKAJ, "buildkite-agent meta-data get x --token " + _BKAJ, _BKAJ],
+)
+def test_buildkite_agent_job_token_true_positives(text):
+    matched = _wk7(text, "buildkite_agent_job_token")
+    assert len(matched) == 1
+    assert matched[0].confidence >= 0.90
+    assert matched[0].severity == "medium"
+    assert text[matched[0].span_start : matched[0].span_end] == _BKAJ
+    assert "generic_api_key_env" not in _wk7_types(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "BUILDKITE_AGENT_ACCESS_TOKEN=bkaj_alpacas",
+        "BUILDKITE_AGENT_ACCESS_TOKEN=bkaj_supersecrettoken",
+        "BUILDKITE_AGENT_ACCESS_TOKEN=bkaj_" + (_WK7_ALPHA * 3)[:99],
+        "BUILDKITE_AGENT_ACCESS_TOKEN=bkaj_" + (_WK7_ALPHA * 12)[:401],
+    ],
+)
+def test_buildkite_agent_job_token_true_negatives(text):
+    assert _wk7(text, "buildkite_agent_job_token") == []
+
+
+def test_buildkite_agent_job_token_masks_are_test_values():
+    matched = _wk7("BUILDKITE_AGENT_ACCESS_TOKEN=bkaj_" + "x" * 333, "buildkite_agent_job_token")
+    assert len(matched) == 1 and matched[0].confidence <= 0.20
+
+
+def test_buildkite_agent_job_token_does_not_collide_with_user_token():
+    user = "bkua_" + (_WK7_ALPHA * 2)[:40]
+    types = _wk7_types("BUILDKITE_TOKEN=" + user)
+    assert "buildkite_token" in types and "buildkite_agent_job_token" not in types
+
+
+# ── Blynk device auth token in a blynk.cloud URL ──
+# Format per https://docs.blynk.io/en/blynk.cloud/device-https-api/get-datastream-value
+_BLYNK = (_WK7_ALPHA[:30] + "_-")
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "curl 'https://blynk.cloud/external/api/get?token=" + _BLYNK + "&V1'",
+        "https://sgp1.blynk.cloud/external/api/update?token=" + _BLYNK + "&V5=1",
+        "requests.get('https://ny3.blynk.cloud/external/api/batch/update?V1=2&V2=3&token=" + _BLYNK + "')",
+        "https://blynk.cloud/external/api/isHardwareConnected?token=" + _BLYNK,
+    ],
+)
+def test_blynk_device_access_token_true_positives(text):
+    matched = _wk7(text, "blynk_device_access_token")
+    assert len(matched) == 1
+    assert matched[0].confidence >= 0.90
+    assert matched[0].severity == "medium"
+    assert text[matched[0].span_start : matched[0].span_end] == _BLYNK
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "https://blynk.cloud/external/api/get?token={token}&V1",
+        "https://blynk.cloud/external/api/get?token=" + _BLYNK + "A",  # 33 chars
+        "https://notblynk.example/external/api/get?token=" + _BLYNK,
+        "https://blynk.cloud/dashboard/get?token=" + _BLYNK,
+        "BLYNK_AUTH_TOKEN " + _BLYNK,  # bare token, no URL — out of scope
+    ],
+)
+def test_blynk_device_access_token_true_negatives(text):
+    assert _wk7(text, "blynk_device_access_token") == []
+
+
+def test_blynk_device_access_token_masks_are_test_values():
+    matched = _wk7("https://blynk.cloud/external/api/get?token=" + "x" * 32, "blynk_device_access_token")
+    assert len(matched) == 1 and matched[0].confidence <= 0.20
+
+
+# ── ThingsBoard provision device key / secret ──
+# Source: https://github.com/thingsboard/thingsboard/blob/master/ui-ngx/src/app/modules/home/components/profile/device-profile-provision-configuration.component.ts
+_TB_KEY = "abcdefghij" + "0123456789"
+_TB_SECRET = "klmnopqrst" + "9876543210"
+
+
+def test_thingsboard_provision_credentials_reports_key_and_secret():
+    text = (
+        '{"deviceName": "sensor-01", "provisionDeviceKey": "' + _TB_KEY
+        + '", "provisionDeviceSecret": "' + _TB_SECRET + '"}'
+    )
+    matched = _wk7(text, "thingsboard_provision_credentials")
+    assert [text[f.span_start : f.span_end] for f in matched] == [_TB_KEY, _TB_SECRET]
+    assert all(f.confidence >= 0.88 and f.severity == "medium" for f in matched)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "PROVISION_DEVICE_KEY = '" + _TB_KEY + "'",
+        "provision_device_secret: \"" + _TB_SECRET + "\"",
+        "{'provisionDeviceSecret':'" + _TB_SECRET + "'}",
+    ],
+)
+def test_thingsboard_provision_credentials_other_carriers(text):
+    assert len(_wk7(text, "thingsboard_provision_credentials")) == 1
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        '{"provisionDeviceKey": "PUT_PROVISION_KEY_HERE"}',
+        '{"provisionDeviceSecret": "YOUR_PROVISION_SECRET"}',
+        '{"provisionDeviceKey": "' + _TB_KEY + 'x"}',
+        '{"provisionDeviceKey": "' + _TB_KEY.upper() + '"}',
+        '{"deviceKey": "' + _TB_KEY + '"}',
+    ],
+)
+def test_thingsboard_provision_credentials_true_negatives(text):
+    assert _wk7(text, "thingsboard_provision_credentials") == []
+
+
+def test_thingsboard_provision_credentials_masks_are_test_values():
+    matched = _wk7('{"provisionDeviceKey": "' + "a" * 20 + '"}', "thingsboard_provision_credentials")
+    assert len(matched) == 1 and matched[0].confidence <= 0.20
+
+
+# ── Infura API key (32 lowercase hex in an *.infura.io/v3/ URL) ──
+# Format per https://docs.infura.io/
+_INFURA = "abcdef0123456789" + "fedcba9876543210"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "https://mainnet.infura.io/v3/" + _INFURA,
+        "RPC_URL=https://sepolia.infura.io/v3/" + _INFURA,
+        "wss://arbitrum-mainnet.infura.io/ws/v3/" + _INFURA,
+        "new Web3('mainnet.infura.io/v3/" + _INFURA + "')",
+        "https://gas.api.infura.io/v3/" + _INFURA + "/networks/1/suggestedGasFees",
+    ],
+)
+def test_infura_api_key_true_positives(text):
+    matched = _wk7(text, "infura_api_key")
+    assert len(matched) == 1
+    assert matched[0].confidence >= 0.90
+    assert matched[0].severity == "medium"
+    assert text[matched[0].span_start : matched[0].span_end] == _INFURA
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "INFURA_API_KEY=" + _INFURA,  # bare 32 hex — MD5-shaped, out of scope
+        "https://mainnet.infura.io/v3/YOUR_PROJECT_ID",
+        "https://mainnet.infura.io/v3/" + _INFURA + "0",
+        "https://mainnet.infura.io/v2/" + _INFURA,
+        "https://ipfs.infura.io:5001/api/v0/add",
+    ],
+)
+def test_infura_api_key_true_negatives(text):
+    assert _wk7(text, "infura_api_key") == []
+
+
+def test_infura_api_key_ethers_default_project_id_is_test_value():
+    default = "84842078b09946638c03" + "157f83405213"
+    matched = _wk7("https://mainnet.infura.io/v3/" + default, "infura_api_key")
+    assert len(matched) == 1
+    assert matched[0].confidence <= 0.20
+    assert matched[0].is_likely_test_value is True
+
+
+# ── MapTiler API key (20 alnum in a maptiler.com URL key= parameter) ──
+# Format per https://docs.maptiler.com/guides/developer/credentials/api-key/
+_MAPTILER = _WK7_ALPHA[:20]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "https://api.maptiler.com/maps/streets-v2/style.json?key=" + _MAPTILER,
+        "style: `https://api.maptiler.com/maps/basic/style.json?key=" + _MAPTILER + "`",
+        "https://api.maptiler.com/geocoding/paris.json?language=fr&key=" + _MAPTILER,
+        "https://cloud.maptiler.com/maps/streets/?key=" + _MAPTILER + "#1.0/0/0",
+    ],
+)
+def test_maptiler_api_key_true_positives(text):
+    matched = _wk7(text, "maptiler_api_key")
+    assert len(matched) == 1
+    assert matched[0].confidence >= 0.90
+    assert matched[0].severity == "low"
+    assert text[matched[0].span_start : matched[0].span_end] == _MAPTILER
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "https://api.maptiler.com/maps/streets/style.json?key=get_your_own_" + "OpIi9ZULNHzrESv6T2vL",
+        "https://api.maptiler.com/maps/streets/style.json?key={MAPTILER_KEY}",
+        "https://api.maptiler.com/maps/streets/style.json?key=" + _MAPTILER + "A",
+        "https://api.maptiler.com/maps/streets/style.json?apikey=" + _MAPTILER,
+        "https://maps.example.com/style.json?key=" + _MAPTILER,
+    ],
+)
+def test_maptiler_api_key_true_negatives(text):
+    assert _wk7(text, "maptiler_api_key") == []
+
+
+# ── Gradle hardcoded repository credentials ──
+# Format per https://docs.gradle.org/current/userguide/declaring_repositories_basics.html
+_GRADLE_PW = "Qh7vR2mK9pL4wX8n"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "repositories {\n  maven {\n    url 'https://repo.corp.internal/releases'\n"
+        "    credentials {\n      username 'deploy-bot'\n      password '" + _GRADLE_PW + "'\n    }\n  }\n}",
+        'credentials {\n    username = "ci-publisher"\n    password = "' + _GRADLE_PW + '"\n}',
+        "credentials(PasswordCredentials) {\n    username = \"ci\"\n    password = \"" + _GRADLE_PW + "\"\n}",
+        "credentials { username 'ci'; password \"" + _GRADLE_PW + "\" }",
+    ],
+)
+def test_gradle_repository_credentials_true_positives(text):
+    matched = [f for f in scan(text) if f.type == "gradle_repository_credentials"]
+    assert len(matched) == 1
+    assert matched[0].severity == "high"
+    assert text[matched[0].span_start : matched[0].span_end] == _GRADLE_PW
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        'credentials {\n    username = System.getenv("REPO_USER")\n    password = System.getenv("REPO_PASS")\n}',
+        "credentials {\n    username project.findProperty('u')\n    password project.findProperty('p')\n}",
+        'credentials {\n    username = providers.gradleProperty("u").get()\n'
+        '    password = providers.gradleProperty("p").get()\n}',
+        'credentials {\n    username "$repoUser"\n    password "${repoPassword}"\n}',
+        "credentials {\n    username 'user'\n    password 'password'\n}",
+        "credentials {\n    username 'user'\n    password '<your-password>'\n}",
+        "credentials {\n    username 'user'\n    password '********'\n}",
+        "credentials {\n    username 'user'\n    password ''\n}",
+        # 'password' outside any credentials block.
+        "signingConfigs {\n  release {\n    storePassword 'Qh7vR2mK9pL4wX8n'\n  }\n}",
+        "def password = 'Qh7vR2mK9pL4wX8n'",
+    ],
+)
+def test_gradle_repository_credentials_true_negatives(text):
+    assert _wk7(text, "gradle_repository_credentials") == []
+
+
+def test_gradle_repository_credentials_fp_wordlist_value_drops_below_threshold():
+    """Base 0.70 < 0.85, so placeholder-ish values hit the FP-wordlist penalty."""
+    text = "credentials {\n    username 'user'\n    password 'example-password'\n}"
+    assert [f for f in scan(text) if f.type == "gradle_repository_credentials"] == []
