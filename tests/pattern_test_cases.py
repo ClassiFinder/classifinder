@@ -8939,6 +8939,31 @@ PATTERN_TEST_CASES: dict[str, dict] = {
         ],
         "min_confidence": 0.90,
     },
+    # ── 2026-12-08 — Cloudflare Tunnel token (base64 of {"a","s","t"} JSON) ──
+    # SYNTHETIC tokens built with cloudflared's Encode() scheme from SHA-512 over
+    # 'classifinder-cftunnel-synthetic-<n>', split so no contiguous token literal
+    # sits in source.
+    # Source: https://github.com/cloudflare/cloudflared/blob/master/connection/connection.go
+    "cloudflare_tunnel_token": {
+        "positives": [
+            "cloudflared tunnel run --token eyJhIjoi"
+            + "OTEyNGZmOWMxOGFlOWQwZmVlNWM3NDgxN2M5ZDZiZjEiLCJzIjoiVTZZa1BKL1FMRkph"
+            + "dkoxbXRPNmtvcTExTVlZT1ExUjVjNFFXMnZHQkQxND0iLCJ0IjoiODZjMmIyYTUtMTBh"
+            + "MS00Y2FlLWJkMjUtZjczN2Y5YjMxNzhiIn0=",
+            "TUNNEL_TOKEN=eyJhIjoi"
+            + "YzZmNzA2NjdlZDRkOTAyODQzM2IxYTQyZjBiZGZhMGYiLCJzIjoiSjNYbURvT1lyZFZU"
+            + "T3RQWjJxRkd5b3N3RUtWdnhDSUpIclZDbVUwYjZ5Yz0iLCJ0IjoiOGExNTMwMDQtNzNh"
+            + "ZS00NTVmLWJkYTMtZDk2MjUzMDMwMjQ1In0=",
+        ],
+        "negatives": [
+            # A JWT (eyJhbGci header, dot-separated); a short eyJhIjoi blob; prose.
+            "Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0"
+            + ".dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFcP0THsR8U",
+            "TUNNEL_TOKEN=eyJhIjoi" + "MTIzIn0=",
+            "Cloudflare tunnel tokens start with eyJhIjoi and are about 180 characters",
+        ],
+        "min_confidence": 0.90,
+    },
 }
 
 # fmt: on

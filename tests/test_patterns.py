@@ -26353,3 +26353,126 @@ def test_crunchy_bridge_api_key_is_typed_crunchy_bridge_not_generic():
         assert "generic_api_key_env" not in types
         assert "generic_high_entropy" not in types
         assert "bearer_token" not in types
+
+
+# ═══════════════════════════════════════════════
+# CLOUDFLARE TUNNEL TOKEN (2026-12-08)
+# ═══════════════════════════════════════════════
+# Standard base64 of cloudflared's TunnelToken JSON, fields marshalled in
+# struct order a (account tag), s (tunnel secret), t (tunnel UUID), optional e
+# (endpoint) — so every token begins 'eyJhIjoi'. SYNTHETIC tokens built with
+# the vendor's Encode() scheme from SHA-512 over
+# 'classifinder-cftunnel-synthetic-<n>', split so no scannable token literal
+# exists in source.
+# Source: https://github.com/cloudflare/cloudflared/blob/master/connection/connection.go
+import base64 as _cft_b64  # noqa: E402
+import json as _cft_json  # noqa: E402
+
+_CFT_HEAD = "eyJhIjoi"
+_CFT_TOK = (
+    _CFT_HEAD
+    + "OTEyNGZmOWMxOGFlOWQwZmVlNWM3NDgxN2M5ZDZiZjEiLCJzIjoiVTZZa1BKL1FMRkph"
+    + "dkoxbXRPNmtvcTExTVlZT1ExUjVjNFFXMnZHQkQxND0iLCJ0IjoiODZjMmIyYTUtMTBh"
+    + "MS00Y2FlLWJkMjUtZjczN2Y5YjMxNzhiIn0="
+)
+# 64-byte tunnel secret -> 240 chars, '==' padding.
+_CFT_TOK_LONG = (
+    _CFT_HEAD
+    + "MGM3Mjc0NTFlM2U3Y2ZiZWNjOTQ1ZDBiMzczMzM1YWMiLCJzIjoiZU8wVlhON1BSNE5L"
+    + "YXlaMjZjM1o0T25vZmRhalVveFVLb0x3eWdBRi95VGQxaVFGSXlTZ2N2ZjZWeTFEcDBH"
+    + "SEhmRHdJdFNxZHNtNEx3UFd2ZlhiT3c9PSIsInQiOiI0NjkyYjg5Ni04NGJjLTRlYWMt"
+    + "OTM1Yy1iMDgzMTBiYmQ5ZmYifQ=="
+)
+# Optional endpoint field -> 228 chars, no padding.
+_CFT_TOK_ENDPOINT = (
+    _CFT_HEAD
+    + "ZTI3NzM4OWE5ODM4Y2U5Mjc4Y2I2MjY3NmY2MzkzODMiLCJzIjoicG1ycVowbUxXVGxz"
+    + "YjZuZ0xia2hlb0ZPQVZNaVdXdTN3cWtjaW8wNFlJOD0iLCJ0IjoiZTE0OTc4MDctYTQx"
+    + "ZC00ZmJiLTgyMDQtOThiMTRlMjRjZDViIiwiZSI6InJlZ2lvbjEudjIuYXJnb3R1bm5l"
+    + "bC5jb206Nzg0NCJ9"
+)
+
+
+def _cft(text):
+    return [f for f in scan(text, min_confidence=0.01) if f.type == "cloudflare_tunnel_token"]
+
+
+def test_cloudflare_tunnel_token_fixtures_follow_vendor_encoding():
+    assert len(_CFT_TOK) == 180 and len(_CFT_TOK_LONG) == 240 and len(_CFT_TOK_ENDPOINT) == 228
+    for tok in (_CFT_TOK, _CFT_TOK_LONG, _CFT_TOK_ENDPOINT):
+        obj = _cft_json.loads(_cft_b64.b64decode(tok))
+        assert list(obj)[:3] == ["a", "s", "t"]
+        assert len(obj["a"]) == 32 and len(obj["t"]) == 36
+
+
+@pytest.mark.parametrize(
+    "text,tok",
+    [
+        ("cloudflared tunnel run --token " + _CFT_TOK, _CFT_TOK),
+        ("sudo cloudflared service install " + _CFT_TOK, _CFT_TOK),
+        ("TUNNEL_TOKEN=" + _CFT_TOK, _CFT_TOK),
+        ('services:\n  tunnel:\n    command: tunnel run\n    environment:\n'
+         '      - TUNNEL_TOKEN=' + _CFT_TOK_LONG + '\n', _CFT_TOK_LONG),
+        ('{"tunnel_token": "' + _CFT_TOK_ENDPOINT + '"}', _CFT_TOK_ENDPOINT),
+        ("token: '" + _CFT_TOK_LONG + "'", _CFT_TOK_LONG),
+        # Bare token with no context — the fixed JSON head + width is the anchor.
+        (_CFT_TOK, _CFT_TOK),
+    ],
+)
+def test_cloudflare_tunnel_token_true_positives(text, tok):
+    matched = _cft(text)
+    assert len(matched) == 1
+    assert matched[0].confidence >= 0.90
+    assert matched[0].severity == "critical"
+    assert matched[0].provider == "cloudflare"
+    assert matched[0].is_likely_test_value is False
+    assert text[matched[0].span_start : matched[0].span_end] == tok
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        # A JWT: eyJhbGci header and dot separators.
+        "Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0"
+        ".dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFcP0THsR8U",
+        # Too short: a tiny {"a":"123"} object.
+        "TUNNEL_TOKEN=" + _CFT_HEAD + "MTIzIn0=",
+        # Body truncated below the 168-char floor.
+        "TUNNEL_TOKEN=" + _CFT_TOK[:170],
+        # Embedded inside a longer base64 run.
+        "QUJD" + _CFT_TOK,
+        "TUNNEL_TOKEN=" + _CFT_TOK + "A",
+        # base64url alphabet is not the vendor's StdEncoding.
+        "TUNNEL_TOKEN=" + _CFT_TOK[:60] + "-" + _CFT_TOK[61:],
+        # Prose naming the format.
+        "Cloudflare tunnel tokens start with eyJhIjoi and are about 180 characters",
+    ],
+)
+def test_cloudflare_tunnel_token_true_negatives(text):
+    assert _cft(text) == []
+
+
+def test_cloudflare_tunnel_token_all_zero_placeholder_is_test_value():
+    zero = _cft_b64.b64encode(
+        _cft_json.dumps(
+            {
+                "a": "0" * 32,
+                "s": _cft_b64.b64encode(bytes(32)).decode(),
+                "t": "00000000-0000-0000-0000-000000000000",
+            },
+            separators=(",", ":"),
+        ).encode()
+    ).decode()
+    matched = _cft("TUNNEL_TOKEN=" + zero)
+    assert len(matched) == 1
+    assert matched[0].confidence <= 0.20
+    assert matched[0].is_likely_test_value is True
+
+
+def test_cloudflare_tunnel_token_is_typed_tunnel_not_generic_or_jwt():
+    for text in (
+        "cloudflared tunnel run --token " + _CFT_TOK,
+        "TUNNEL_TOKEN=" + _CFT_TOK_LONG,
+    ):
+        types = {f.type for f in scan(text, min_confidence=0.01)}
+        assert types == {"cloudflare_tunnel_token"}
