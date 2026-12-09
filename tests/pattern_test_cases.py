@@ -9118,6 +9118,25 @@ PATTERN_TEST_CASES: dict[str, dict] = {
         ],
         "min_confidence": 0.65,
     },
+    # ── 2026-12-09 — WeCom (WeChat Work) group robot webhook URL ──
+    # SYNTHETIC uuid4 keys, split so no contiguous webhook literal sits in source.
+    # Source: https://developer.work.weixin.qq.com/document/path/91770
+    "wecom_webhook_url": {
+        "positives": [
+            "WEBHOOK=https://qyapi.weixin" + ".qq.com/cgi-bin/webhook/send?key="
+            + "7b648796-682f-46a2" + "-9ead-86306c8973f1",
+            "curl 'https://qyapi.weixin" + ".qq.com/cgi-bin/webhook/upload_media?key="
+            + "c1df93f2-b309-42c2" + "-9322-cb197b989212&type=file' -F media=@a.txt",
+        ],
+        "negatives": [
+            # Wrong host, key too short, and prose naming the endpoint.
+            "https://qyapi.example" + ".com/cgi-bin/webhook/send?key="
+            + "7b648796-682f-46a2" + "-9ead-86306c8973f1",
+            "https://qyapi.weixin" + ".qq.com/cgi-bin/webhook/send?key=" + "7b648796-682f",
+            "POST to https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=YOUR_KEY",
+        ],
+        "min_confidence": 0.90,
+    },
 }
 
 # fmt: on
