@@ -26939,3 +26939,99 @@ def test_gradle_repository_credentials_fp_wordlist_value_drops_below_threshold()
     """Base 0.70 < 0.85, so placeholder-ish values hit the FP-wordlist penalty."""
     text = "credentials {\n    username 'user'\n    password 'example-password'\n}"
     assert [f for f in scan(text) if f.type == "gradle_repository_credentials"] == []
+
+
+# ═══════════════════════════════════════════════
+# WECOM (WECHAT WORK) GROUP ROBOT WEBHOOK URL (2026-12-09)
+# ═══════════════════════════════════════════════
+# https://qyapi.weixin.qq.com/cgi-bin/webhook/{send|upload_media}?key=<8-4-4-4-12>.
+# The vendor calls the key the robot's call credential and warns not to post the
+# address on GitHub or blogs. Keys below are SYNTHETIC uuid4 values, split so no
+# contiguous webhook literal exists in source.
+# Source: https://developer.work.weixin.qq.com/document/path/91770
+_WECOM_BASE = "https://qyapi.weixin" + ".qq.com/cgi-bin/webhook/"
+_WECOM_KEY = "7b648796-682f-46a2" + "-9ead-86306c8973f1"
+_WECOM_KEY2 = "8523e8b8-2a5f-432f" + "-b3cf-eac3945b4c3f"
+_WECOM_SEND = _WECOM_BASE + "send?key=" + _WECOM_KEY
+_WECOM_UPLOAD = _WECOM_BASE + "upload_media?key=" + _WECOM_KEY2
+
+
+def _wecom(text):
+    return [f for f in scan(text, min_confidence=0.01) if f.type == "wecom_webhook_url"]
+
+
+@pytest.mark.parametrize(
+    "text,url",
+    [
+        ("WECOM_WEBHOOK=" + _WECOM_SEND, _WECOM_SEND),
+        ('webhook_url = "' + _WECOM_SEND + '"', _WECOM_SEND),
+        (
+            "curl '" + _WECOM_SEND + "' -H 'Content-Type: application/json'"
+            " -d '{\"msgtype\": \"text\", \"text\": {\"content\": \"hi\"}}'",
+            _WECOM_SEND,
+        ),
+        # upload_media endpoint shares the same key; '&type=file' is not part of the span.
+        ("curl -F media=@a.txt '" + _WECOM_UPLOAD + "&type=file'", _WECOM_UPLOAD),
+        # Bare URL with no context — host + path is the anchor.
+        (_WECOM_SEND, _WECOM_SEND),
+        # Uppercase hex is still matched.
+        ("url: " + _WECOM_BASE + "send?key=" + _WECOM_KEY.upper(),
+         _WECOM_BASE + "send?key=" + _WECOM_KEY.upper()),
+    ],
+)
+def test_wecom_webhook_url_true_positives(text, url):
+    matched = _wecom(text)
+    assert len(matched) == 1
+    assert matched[0].confidence >= 0.90
+    assert matched[0].severity == "medium"
+    assert matched[0].provider == "tencent"
+    assert matched[0].is_likely_test_value is False
+    assert text[matched[0].span_start : matched[0].span_end] == url
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        # Placeholder from prose / docs.
+        _WECOM_BASE + "send?key=YOUR_KEY",
+        _WECOM_BASE + "send?key=KEY&type=TYPE",
+        # Key truncated or not 8-4-4-4-12.
+        _WECOM_BASE + "send?key=" + _WECOM_KEY[:30],
+        _WECOM_BASE + "send?key=" + _WECOM_KEY.replace("-", ""),
+        # Key runs on past 12 characters in the last group.
+        _WECOM_BASE + "send?key=" + _WECOM_KEY + "abc",
+        # Other host / other API path on the same host.
+        "https://qyapi.example" + ".com/cgi-bin/webhook/send?key=" + _WECOM_KEY,
+        "https://qyapi.weixin" + ".qq.com/cgi-bin/message/send?key=" + _WECOM_KEY,
+        "https://qyapi.weixin" + ".qq.com/cgi-bin/webhook/send?access_token=" + _WECOM_KEY,
+        # A bare UUID with no WeCom URL.
+        "request_id=" + _WECOM_KEY,
+    ],
+)
+def test_wecom_webhook_url_true_negatives(text):
+    assert _wecom(text) == []
+
+
+@pytest.mark.parametrize(
+    "key",
+    [
+        # The vendor doc's own masked example key.
+        "693a91f6-7xxx-4bc4" + "-97a0-0ec2sifa5aaa",
+        "00000000-0000-0000" + "-0000-000000000000",
+        "xxxxxxxx-xxxx-xxxx" + "-xxxx-xxxxxxxxxxxx",
+    ],
+)
+@pytest.mark.parametrize("path", ["send", "upload_media"])
+def test_wecom_webhook_url_known_test_values(key, path):
+    matched = _wecom(_WECOM_BASE + path + "?key=" + key)
+    assert len(matched) == 1
+    assert matched[0].confidence == 0.15
+    assert matched[0].is_likely_test_value is True
+
+
+def test_wecom_webhook_url_is_typed_wecom_not_generic():
+    findings = scan("WECOM_WEBHOOK=" + _WECOM_SEND)
+    types = {f.type for f in findings}
+    assert "wecom_webhook_url" in types
+    assert "generic_high_entropy" not in types
+    assert "generic_api_key_env" not in types
