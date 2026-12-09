@@ -8964,6 +8964,160 @@ PATTERN_TEST_CASES: dict[str, dict] = {
         ],
         "min_confidence": 0.90,
     },
+    # ── 2026-12-07 weekly batch ──────────────────────────────────────────────
+    # Every body below is SYNTHETIC: an alphabet sequence or a repeat-and-slice of
+    # one, split so no contiguous token literal sits in source.
+    # Source: https://github.com/gitleaks/gitleaks/issues/2158
+    "anthropic_oauth_refresh_token": {
+        "positives": [
+            '"refreshToken": "sk-ant-' + 'ort01-' + ("AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-" * 3)[:95] + '"',
+            "CLAUDE_REFRESH_TOKEN=sk-ant-" + "ort01-" + ("aBcDeFgHiJkLmNoPqRsTuVwXyZ9876543210-_" * 4)[:108],
+        ],
+        "negatives": [
+            # 79-char body (below the floor); API-key and admin prefixes; prose.
+            "sk-ant-" + "ort01-" + ("AbCdEfGhIjKlMnOpQrStUvWxYz0123456789" * 3)[:79],
+            "sk-ant-" + "ort02-" + ("AbCdEfGhIjKlMnOpQrStUvWxYz0123456789" * 3)[:95],
+            "Claude Code refresh tokens start with sk-ant-ort01- followed by a long body",
+        ],
+        "min_confidence": 0.90,
+    },
+    # Source: https://github.com/tuist/tuist/blob/main/server/lib/tuist/accounts.ex
+    "tuist_api_token": {
+        "positives": [
+            "TUIST_TOKEN=tuist_" + "0189abcd-ef01-7234-89ab-cdef01234567" + "_" + "AbCdEfGhIjKlMnOpQrStUvWxYz0" + "=",
+            'export TUIST_CONFIG_TOKEN="tuist_' + "01234567-89ab-7cde-8f01-23456789abcd" + "_" + "aBcD+fGh/jKlMnOpQrStUvWxYz4" + '="',
+        ],
+        "negatives": [
+            # Missing '=' padding; 26-char body; uppercase UUID; scoped non-UUID token.
+            "TUIST_TOKEN=tuist_" + "0189abcd-ef01-7234-89ab-cdef01234567" + "_" + "AbCdEfGhIjKlMnOpQrStUvWxYz0",
+            "TUIST_TOKEN=tuist_" + "0189abcd-ef01-7234-89ab-cdef01234567" + "_" + "AbCdEfGhIjKlMnOpQrStUvWxYz" + "=",
+            "TUIST_TOKEN=tuist_" + "0189ABCD-EF01-7234-89AB-CDEF01234567" + "_" + "AbCdEfGhIjKlMnOpQrStUvWxYz0" + "=",
+            "TUIST_TOKEN=tuist_" + "scim_" + "AbCdEfGhIjKlMnOpQrStUvWxYz0123456789",
+        ],
+        "min_confidence": 0.90,
+    },
+    # Source: https://upstash.com/docs/qstash/howto/local-development
+    "upstash_qstash_token": {
+        "positives": [
+            # base64 of {"UserID":"<uuid>","Password":"<32 hex>"} (synthetic ids).
+            "QSTASH_TOKEN=eyJVc2VySUQiOiIwMTg5YWJjZC1lZjAxLTcyMzQtODlhYi1jZGVmMDEyMzQ1NjciLCJQYXNz"
+            + "d29yZCI6ImFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5In0=",
+            'curl -H "Authorization: Bearer eyJVc2VySUQiOiIwMTIzNDU2Ny04OWFiLTdjZGUtOGYwMS0yMzQ1'
+            + 'Njc4OWFiY2QiLCJQYXNzd29yZCI6IjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmIn0="',
+        ],
+        "negatives": [
+            # The vendor's 72-char dev-server token (below the 100-char floor); a JWT.
+            "QSTASH_TOKEN=eyJVc2VySUQiOiJkZWZhdWx0VXNlciIsIlBhc3N3b3Jk" + "IjoiZGVmYXVsdFBhc3N3b3JkIn0=",
+            "eyJhbGciOiJIUzI1NiJ9." + "eyJVc2VySUQiOiIwMTg5YWJjZC1lZjAxLTcyMzQtODlhYi1jZGVmMDEyMzQ1NjciLCJQYXNz"
+            + "d29yZCI6ImFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5In0" + ".c2lnbmF0dXJl",
+        ],
+        "min_confidence": 0.90,
+    },
+    # Source: https://upstash.com/docs/qstash/howto/local-development
+    "upstash_qstash_signing_key": {
+        "positives": [
+            "QSTASH_CURRENT_SIGNING_KEY=sig_" + "AbCdEfGhIjKlMnOpQrStUvWxYz01",
+            "QSTASH_NEXT_SIGNING_KEY=sig_" + "aBcDeFgHiJkLmNoPqRsTuVwXyZ9",
+        ],
+        "negatives": [
+            # 26- and 29-char bodies; underscore inside; word-attached prefix.
+            "QSTASH_CURRENT_SIGNING_KEY=sig_" + "AbCdEfGhIjKlMnOpQrStUvWxYz",
+            "QSTASH_CURRENT_SIGNING_KEY=sig_" + "AbCdEfGhIjKlMnOpQrStUvWxYz012",
+            "QSTASH_CURRENT_SIGNING_KEY=sig_" + "AbCdEfGhIjKlMn_OpQrStUvWxYz0",
+            "QSTASH_CURRENT_SIGNING_KEY=xsig_" + "AbCdEfGhIjKlMnOpQrStUvWxYz01",
+        ],
+        "min_confidence": 0.50,
+    },
+    # Source: https://github.com/buildkite/docs/blob/main/data/content/buildkite_tokens.yaml
+    "buildkite_agent_job_token": {
+        "positives": [
+            "BUILDKITE_AGENT_ACCESS_TOKEN=bkaj_" + ("AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-" * 9)[:333],
+            "buildkite-agent annotate --token bkaj_" + ("aBcDeFgHiJkLmNoPqRsTuVwXyZ9876543210-_" * 4)[:120],
+        ],
+        "negatives": [
+            # The agent's own short test fakes; 99-char body; bkua_ user token shape.
+            "BUILDKITE_AGENT_ACCESS_TOKEN=bkaj_job-token",
+            "BUILDKITE_AGENT_ACCESS_TOKEN=bkaj_" + ("AbCdEfGhIjKlMnOpQrStUvWxYz0123456789" * 3)[:99],
+            "BUILDKITE_AGENT_ACCESS_TOKEN=bkaj_" + ("AbCdEfGhIjKlMnOpQrStUvWxYz0123456789" * 12)[:401],
+        ],
+        "min_confidence": 0.90,
+    },
+    # Format per https://docs.blynk.io/en/blynk.cloud/device-https-api/get-datastream-value
+    "blynk_device_access_token": {
+        "positives": [
+            "curl 'https://blynk.cloud/external/api/get?token=" + "AbCdEfGhIjKlMnOp" + "QrStUvWxYz0123_-" + "&V1'",
+            "GET https://fra1.blynk.cloud/external/api/update?V2=21&token=" + "aBcDeFgHiJkLmNoP" + "qRsTuVwXyZ987654",
+        ],
+        "negatives": [
+            # Placeholder; 31-char token; another host; no token parameter.
+            "https://blynk.cloud/external/api/get?token={token}&V1",
+            "https://blynk.cloud/external/api/get?token=" + "AbCdEfGhIjKlMnOp" + "QrStUvWxYz01234" + "&V1",
+            "https://example.cloud/external/api/get?token=" + "AbCdEfGhIjKlMnOp" + "QrStUvWxYz0123_-",
+            "https://blynk.cloud/external/api/get?V1=" + "AbCdEfGhIjKlMnOp" + "QrStUvWxYz0123_-",
+        ],
+        "min_confidence": 0.85,
+    },
+    # Source: https://github.com/thingsboard/thingsboard/blob/master/ui-ngx/src/app/modules/home/components/profile/device-profile-provision-configuration.component.ts
+    "thingsboard_provision_credentials": {
+        "positives": [
+            '{"deviceName": "sensor-01", "provisionDeviceKey": "' + "abcdefghij" + "0123456789" + '"}',
+            "provision_request = {\"provisionDeviceSecret\": '" + "klmnopqrst" + "9876543210" + "'}",
+        ],
+        "negatives": [
+            # Vendor docs placeholder; uppercase; 19 chars; unrelated key name.
+            '{"provisionDeviceKey": "PUT_PROVISION_KEY_HERE"}',
+            '{"provisionDeviceKey": "' + "ABCDEFGHIJ" + "0123456789" + '"}',
+            '{"provisionDeviceKey": "' + "abcdefghij" + "012345678" + '"}',
+            '{"deviceKey": "' + "abcdefghij" + "0123456789" + '"}',
+        ],
+        "min_confidence": 0.85,
+    },
+    # Format per https://docs.infura.io/
+    "infura_api_key": {
+        "positives": [
+            "const provider = new JsonRpcProvider('https://mainnet.infura.io/v3/" + "abcdef0123456789" + "abcdef0123456789" + "')",
+            "WS_URL=wss://polygon-mainnet.infura.io/ws/v3/" + "0123456789abcdef" + "fedcba9876543210",
+        ],
+        "negatives": [
+            # Placeholder; 31 hex; uppercase hex; different host.
+            "https://mainnet.infura.io/v3/YOUR-PROJECT-ID",
+            "https://mainnet.infura.io/v3/" + "abcdef0123456789" + "abcdef012345678",
+            "https://mainnet.infura.io/v3/" + "ABCDEF0123456789" + "ABCDEF0123456789",
+            "https://mainnet.alchemy.io/v3/" + "abcdef0123456789" + "abcdef0123456789",
+        ],
+        "min_confidence": 0.85,
+    },
+    # Format per https://docs.maptiler.com/guides/developer/credentials/api-key/
+    "maptiler_api_key": {
+        "positives": [
+            "style: 'https://api.maptiler.com/maps/streets-v2/style.json?key=" + "AbCdEfGhIj" + "KlMnOpQrSt" + "'",
+            "https://api.maptiler.com/tiles/v3/tiles.json?lang=en&key=" + "aBcDeFgHiJ" + "kLmNoPqRs9",
+        ],
+        "negatives": [
+            # MapTiler's public MapLibre demo key; placeholder; 19 chars; other host.
+            "https://api.maptiler.com/maps/streets/style.json?key=get_your_own_" + "OpIi9ZULNHzrESv6T2vL",
+            "https://api.maptiler.com/maps/streets/style.json?key=YOUR_MAPTILER_API_KEY",
+            "https://api.maptiler.com/maps/streets/style.json?key=" + "AbCdEfGhIj" + "KlMnOpQrS",
+            "https://tiles.example.com/maps/streets/style.json?key=" + "AbCdEfGhIj" + "KlMnOpQrSt",
+        ],
+        "min_confidence": 0.85,
+    },
+    # Format per https://docs.gradle.org/current/userguide/declaring_repositories_basics.html
+    "gradle_repository_credentials": {
+        "positives": [
+            "maven {\n    url 'https://repo.corp.internal/releases'\n    credentials {\n"
+            "        username 'deploy-bot'\n        password 'Qh7vR2mK9pL4wX8n'\n    }\n}",
+            'credentials {\n    username = "ci-publisher"\n    password = "Zt5Lw8Rp3Nq6Hc1Y"\n}',
+        ],
+        "negatives": [
+            # Environment / property lookups, interpolation, placeholder.
+            'credentials {\n    username = System.getenv("REPO_USER")\n    password = System.getenv("REPO_PASS")\n}',
+            "credentials {\n    username project.findProperty('repoUser')\n    password project.findProperty('repoPass')\n}",
+            'credentials {\n    username "$repoUser"\n    password "$repoPassword"\n}',
+            "credentials {\n    username 'user'\n    password 'password'\n}",
+        ],
+        "min_confidence": 0.65,
+    },
 }
 
 # fmt: on
