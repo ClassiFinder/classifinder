@@ -27035,3 +27035,98 @@ def test_wecom_webhook_url_is_typed_wecom_not_generic():
     assert "wecom_webhook_url" in types
     assert "generic_high_entropy" not in types
     assert "generic_api_key_env" not in types
+
+
+
+# ═══════════════════════════════════════════════
+# LIGHTFIELD API KEY (2026-12-10)
+# ═══════════════════════════════════════════════
+# 'sk_lf_' + version digit + '_' + 64 base64url = 72 chars for version 0. Bodies
+# below are SYNTHETIC random base64url, split so no contiguous key literal exists
+# in source.
+# Source: https://docs.lightfield.app/using-the-api/leaked-api-key-remediation/
+_LF_PREFIX = "sk_" + "lf_" + "0_"
+_LF_BODY = "gVuoxR6ZDgtG3XUvgjM7zQM4JNgo" + "xrRj6XRWcZQiulIMzj2Hcry3-Am2o6cn34hb"
+_LF_BODY2 = "iOXj3D_jof_xWhGcsIWlQRKaTUCi" + "EHFpXV1ysrPE8ubLjh80GA_bAgR19AFieMGi"
+_LF_BODY3 = "-P6RlF4toWOplKkWDy4vcxOIhnNp" + "duBxHkVb9iJi9tRt5d9KsjKAIsASnRKEfZr2"
+_LF_KEY = _LF_PREFIX + _LF_BODY
+_LF_KEY2 = _LF_PREFIX + _LF_BODY2
+_LF_KEY3 = _LF_PREFIX + _LF_BODY3
+
+
+def _lightfield(text):
+    return [f for f in scan(text, min_confidence=0.01) if f.type == "lightfield_api_key"]
+
+
+@pytest.mark.parametrize(
+    "text,key",
+    [
+        ('LIGHTFIELD_API_KEY="' + _LF_KEY + '"', _LF_KEY),
+        ("export LIGHTFIELD_API_KEY=" + _LF_KEY2, _LF_KEY2),
+        (
+            "curl https://api.lightfield.app/v1/accounts -H 'Authorization: Bearer "
+            + _LF_KEY + "'",
+            _LF_KEY,
+        ),
+        # Body starting with '-' and containing '_' is still one span.
+        ("key: " + _LF_KEY3, _LF_KEY3),
+        # Bare key with no context — the prefix is the anchor.
+        (_LF_KEY2, _LF_KEY2),
+        # A future key version digit is still matched.
+        ("sk_" + "lf_" + "1_" + _LF_BODY, "sk_" + "lf_" + "1_" + _LF_BODY),
+    ],
+)
+def test_lightfield_api_key_true_positives(text, key):
+    matched = _lightfield(text)
+    assert len(matched) == 1
+    assert matched[0].confidence >= 0.90
+    assert matched[0].severity == "critical"
+    assert matched[0].provider == "lightfield"
+    assert matched[0].is_likely_test_value is False
+    assert text[matched[0].span_start : matched[0].span_end] == key
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        # Doc placeholders.
+        'LIGHTFIELD_API_KEY="sk_lf_..."',
+        "LIGHTFIELD_API_KEY=sk_lf_YOUR_KEY_HERE",
+        # Body one short / one long.
+        _LF_PREFIX + _LF_BODY[:-1],
+        _LF_KEY + "Z",
+        # Missing version segment or a multi-digit version.
+        "sk_" + "lf_" + _LF_BODY,
+        "sk_" + "lf_" + "10_" + _LF_BODY,
+        # Embedded in a longer identifier.
+        "xsk_" + "lf_" + "0_" + _LF_BODY,
+        # Langfuse's hyphenated 'sk-lf-' form.
+        "sk-" + "lf-" + "0-" + _LF_BODY,
+    ],
+)
+def test_lightfield_api_key_true_negatives(text):
+    assert _lightfield(text) == []
+
+
+@pytest.mark.parametrize("fill", ["x", "X", "0", "a", "A"])
+def test_lightfield_api_key_known_test_values(fill):
+    matched = _lightfield("LIGHTFIELD_API_KEY=" + _LF_PREFIX + fill * 64)
+    assert len(matched) == 1
+    assert matched[0].confidence == 0.15
+    assert matched[0].is_likely_test_value is True
+
+
+def test_lightfield_api_key_does_not_collide_with_langfuse():
+    langfuse = "sk-" + "lf-" + "1c2d3e4f-5a6b-7c8d-9e0f-a1b2c3d4e5f6"
+    types = {f.type for f in scan("LANGFUSE_SECRET_KEY=" + langfuse, min_confidence=0.01)}
+    assert "lightfield_api_key" not in types
+    types = {f.type for f in scan(_LF_KEY, min_confidence=0.01)}
+    assert "langfuse_secret_key" not in types
+
+
+def test_lightfield_api_key_is_typed_not_generic():
+    findings = scan("LIGHTFIELD_API_KEY=" + _LF_KEY)
+    types = {f.type for f in findings}
+    assert "lightfield_api_key" in types
+    assert "generic_high_entropy" not in types
+    assert "generic_api_key_env" not in types
