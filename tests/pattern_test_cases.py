@@ -9137,6 +9137,24 @@ PATTERN_TEST_CASES: dict[str, dict] = {
         ],
         "min_confidence": 0.90,
     },
+    # ── 2026-12-10 — Lightfield CRM API key ──
+    # SYNTHETIC random base64url bodies, split so no contiguous key literal sits in source.
+    # Source: https://docs.lightfield.app/using-the-api/leaked-api-key-remediation/
+    "lightfield_api_key": {
+        "positives": [
+            'LIGHTFIELD_API_KEY="sk_lf_' + '0_gVuoxR6ZDgtG3XUvgjM7zQM4JNgo'
+            + 'xrRj6XRWcZQiulIMzj2Hcry3-Am2o6cn34hb"',
+            "Authorization: Bearer sk_lf_" + "0_iOXj3D_jof_xWhGcsIWlQRKaTUCi"
+            + "EHFpXV1ysrPE8ubLjh80GA_bAgR19AFieMGi",
+        ],
+        "negatives": [
+            # Body one char short, Langfuse's hyphenated prefix, and a doc placeholder.
+            "sk_lf_" + "0_gVuoxR6ZDgtG3XUvgjM7zQM4JNgoxrRj6XRWcZQiulIMzj2Hcry3-Am2o6cn34h",
+            "sk-lf-" + "0-gVuoxR6ZDgtG3XUvgjM7zQM4JNgoxrRj6XRWcZQiulIMzj2Hcry3-Am2o6cn34hb",
+            'LIGHTFIELD_API_KEY="sk_lf_..."',
+        ],
+        "min_confidence": 0.90,
+    },
 }
 
 # fmt: on
