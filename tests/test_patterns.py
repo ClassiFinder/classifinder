@@ -27130,3 +27130,113 @@ def test_lightfield_api_key_is_typed_not_generic():
     assert "lightfield_api_key" in types
     assert "generic_high_entropy" not in types
     assert "generic_api_key_env" not in types
+
+
+
+# ═══════════════════════════════════════════════
+# APOLLO GRAPHOS GRAPH API KEY (2026-12-11)
+# ═══════════════════════════════════════════════
+# 'service:' + graph id + ':' + 22 base64url characters. Tails below are
+# SYNTHETIC, split so no contiguous key literal exists in source. The vendor's
+# own documentation example is the only known test value.
+# Source: https://www.apollographql.com/docs/rover/v0/apollo-cli
+_APOLLO_TAIL = "q3Zt_Vb8LmX2" + "-hYw9KdR4s"
+_APOLLO_TAIL2 = "Hk7pWz0QnB5c" + "JxT1uYe6Ra"
+_APOLLO_TAIL3 = "mN4vLq8ZsD2f" + "Gh6JkP0wXy"
+_APOLLO_KEY = "service:" + "orders-graph:" + _APOLLO_TAIL
+_APOLLO_KEY2 = "service:" + "MyGraph:" + _APOLLO_TAIL2
+_APOLLO_KEY3 = "service:" + "acme_supergraph-prod:" + _APOLLO_TAIL3
+_APOLLO_DOCS_EXAMPLE = "service:" + "docs-example-graph:" + "NYKgCqwfCyYPIm84WVXCdw"
+
+
+def _apollo(text):
+    return [f for f in scan(text, min_confidence=0.01) if f.type == "apollo_graph_api_key"]
+
+
+@pytest.mark.parametrize(
+    "text,key",
+    [
+        ("APOLLO_KEY=" + _APOLLO_KEY, _APOLLO_KEY),
+        ('APOLLO_KEY="' + _APOLLO_KEY2 + '"', _APOLLO_KEY2),
+        ("export APOLLO_KEY=" + _APOLLO_KEY3, _APOLLO_KEY3),
+        ("rover subgraph publish my-graph@prod --key=" + _APOLLO_KEY, _APOLLO_KEY),
+        ("x-api-key: " + _APOLLO_KEY2, _APOLLO_KEY2),
+        # Bare key with no context — the full three-part shape is the anchor.
+        (_APOLLO_KEY3, _APOLLO_KEY3),
+        # A graph id containing an FP-wordlist word must not sink the key.
+        (
+            "APOLLO_KEY=service:" + "test-demo-graph:" + _APOLLO_TAIL,
+            "service:" + "test-demo-graph:" + _APOLLO_TAIL,
+        ),
+    ],
+)
+def test_apollo_graph_api_key_true_positives(text, key):
+    matched = _apollo(text)
+    assert len(matched) == 1
+    assert matched[0].confidence >= 0.85
+    assert matched[0].severity == "high"
+    assert matched[0].provider == "apollo"
+    assert matched[0].is_likely_test_value is False
+    assert text[matched[0].span_start : matched[0].span_end] == key
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        # Doc placeholders.
+        "APOLLO_KEY=service:<graph-id>:<key>",
+        "APOLLO_KEY=service:my-graph:YOUR_API_KEY",
+        # Tail one short / one long.
+        "service:" + "orders-graph:" + _APOLLO_TAIL[:-1],
+        _APOLLO_KEY + "Z",
+        # docker-compose / Kubernetes / URN style values.
+        "service:web:8080",
+        "service:web:latest",
+        "depends_on: [service:db:5432]",
+        # 22-character single-case tails are identifiers, not base64url secrets.
+        "service:" + "orders-graph:" + "container_name_1234567",
+        "service:" + "orders-graph:" + "ORDERS_SERVICE_NAME_01",
+        # Graph id must start with a letter and be present.
+        "service:" + ":" + _APOLLO_TAIL,
+        "service:" + "9graph:" + _APOLLO_TAIL,
+        # Embedded in a longer identifier, URN or path.
+        "micro" + _APOLLO_KEY,
+        "my_" + _APOLLO_KEY,
+        "urn:" + _APOLLO_KEY,
+        "k8s/" + _APOLLO_KEY,
+        # Personal ('user:') keys are not vendor-pinned and are not matched.
+        "user:" + "gh.someone:" + _APOLLO_TAIL,
+    ],
+)
+def test_apollo_graph_api_key_true_negatives(text):
+    assert _apollo(text) == []
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "APOLLO_KEY=" + _APOLLO_DOCS_EXAMPLE,
+        "rover config auth --key=" + _APOLLO_DOCS_EXAMPLE,
+    ],
+)
+def test_apollo_graph_api_key_known_test_value(text):
+    matched = _apollo(text)
+    assert len(matched) == 1
+    assert matched[0].confidence == 0.15
+    assert matched[0].is_likely_test_value is True
+
+
+def test_apollo_graph_api_key_does_not_collide_with_phase():
+    phase = "pss_" + "service:v2:" + ":".join(["0123456789abcdef" * 4] * 4)
+    types = {f.type for f in scan("PHASE_SERVICE_TOKEN=" + phase, min_confidence=0.01)}
+    assert "apollo_graph_api_key" not in types
+    # A Phase-prefixed value shaped like an Apollo key is still not an Apollo key.
+    assert _apollo("pss_" + _APOLLO_KEY) == []
+
+
+def test_apollo_graph_api_key_is_typed_not_generic():
+    findings = scan("APOLLO_KEY=" + _APOLLO_KEY)
+    types = {f.type for f in findings}
+    assert "apollo_graph_api_key" in types
+    assert "generic_high_entropy" not in types
+    assert "generic_api_key_env" not in types
