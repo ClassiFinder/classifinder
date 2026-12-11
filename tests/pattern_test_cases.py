@@ -9155,6 +9155,22 @@ PATTERN_TEST_CASES: dict[str, dict] = {
         ],
         "min_confidence": 0.90,
     },
+    # ── 2026-12-11 — Apollo GraphOS graph API key ──
+    # SYNTHETIC 22-char tails, split so no contiguous key literal sits in source.
+    # Source: https://www.apollographql.com/docs/rover/v0/apollo-cli
+    "apollo_graph_api_key": {
+        "positives": [
+            "APOLLO_KEY=service:" + "orders-graph:" + "q3Zt_Vb8LmX2-hYw9KdR4s",
+            "rover subgraph publish --key=service:" + "MyGraph:" + "Hk7pWz0QnB5cJxT1uYe6Ra",
+        ],
+        "negatives": [
+            # Tail one char short, a host:port style value, and an all-lowercase tail.
+            "APOLLO_KEY=service:" + "orders-graph:" + "q3Zt_Vb8LmX2-hYw9KdR4",
+            "service:web:8080",
+            "service:" + "orders-graph:" + "container_name_1234567",
+        ],
+        "min_confidence": 0.85,
+    },
 }
 
 # fmt: on
