@@ -27130,3 +27130,106 @@ def test_lightfield_api_key_is_typed_not_generic():
     assert "lightfield_api_key" in types
     assert "generic_high_entropy" not in types
     assert "generic_api_key_env" not in types
+
+
+
+# ═══════════════════════════════════════════════
+# APOLLO GRAPHOS SUBGRAPH API KEY (2026-12-12)
+# ═══════════════════════════════════════════════
+# 'ak_v2_' + 48 base64 + '_' + 48 base64 = 109 chars. Segments are SYNTHETIC
+# base64 of random uppercase UUIDs, split so no contiguous key literal exists
+# in source.
+# Source: https://www.apollographql.com/docs/graphos/platform/access-management/api-keys/subgraph-api-keys
+_APSG_PREFIX = "ak_" + "v2_"
+_APSG_A = "RjE5RTU3MTgtRUE3Ni00MUY4LTk5QTUtQkZFQjQwOEFGQ0VE"
+_APSG_B = "MzU0OTNFN0MtMjRDRi00NzZELTgwNzctODFGRUQ3NEY0MzZG"
+_APSG_C = "RkJCQkJFNjctNDBBMS00MTBGLTgyMjAtNkEzRjA0NzhERDY3"
+_APSG_D = "NUNCMzI1M0EtMDUwNC00NzdCLTgxM0ItNTU5M0ZFNjZERTk2"
+_APSG_KEY = _APSG_PREFIX + _APSG_A + "_" + _APSG_B
+_APSG_KEY2 = _APSG_PREFIX + _APSG_C + "_" + _APSG_D
+
+
+def _apollo_subgraph(text):
+    return [f for f in scan(text, min_confidence=0.01) if f.type == "apollo_subgraph_api_key"]
+
+
+@pytest.mark.parametrize(
+    "text,key",
+    [
+        ('APOLLO_KEY="' + _APSG_KEY + '"', _APSG_KEY),
+        ("export APOLLO_KEY=" + _APSG_KEY2, _APSG_KEY2),
+        ("rover subgraph publish my-graph@main --key " + _APSG_KEY, _APSG_KEY),
+        # Bare key with no context: the prefix is the anchor.
+        (_APSG_KEY2, _APSG_KEY2),
+        # '-' and '_' inside a segment still form one span.
+        (
+            _APSG_PREFIX + "Ab-dEfGhIjKlMnOpQrStUvWxYz0123456789_-AbCdEfGhIj"
+            + "_" + "Zy_xWvUtSrQpOnMlKjIhGfEdCbA9876543210-_ZyXwVuTsR",
+            _APSG_PREFIX + "Ab-dEfGhIjKlMnOpQrStUvWxYz0123456789_-AbCdEfGhIj"
+            + "_" + "Zy_xWvUtSrQpOnMlKjIhGfEdCbA9876543210-_ZyXwVuTsR",
+        ),
+    ],
+)
+def test_apollo_subgraph_api_key_true_positives(text, key):
+    matched = _apollo_subgraph(text)
+    assert len(matched) == 1
+    assert matched[0].confidence >= 0.90
+    assert matched[0].severity == "high"
+    assert matched[0].provider == "apollo"
+    assert matched[0].is_likely_test_value is False
+    assert text[matched[0].span_start : matched[0].span_end] == key
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        # Doc placeholders.
+        'APOLLO_KEY="ak_v2_..."',
+        "APOLLO_KEY=ak_v2_YOUR_KEY_HERE",
+        # Either segment one short / one long.
+        _APSG_PREFIX + _APSG_A[:-1] + "_" + _APSG_B,
+        _APSG_PREFIX + _APSG_A + "_" + _APSG_B[:-1],
+        _APSG_KEY + "Z",
+        # Single segment only.
+        _APSG_PREFIX + _APSG_A,
+        # Wrong version or embedded in a longer identifier.
+        "ak_" + "v1_" + _APSG_A + "_" + _APSG_B,
+        "x" + _APSG_KEY,
+    ],
+)
+def test_apollo_subgraph_api_key_true_negatives(text):
+    assert _apollo_subgraph(text) == []
+
+
+@pytest.mark.parametrize("fill", ["x", "X", "0", "a", "A"])
+def test_apollo_subgraph_api_key_known_test_values(fill):
+    matched = _apollo_subgraph("APOLLO_KEY=" + _APSG_PREFIX + fill * 48 + "_" + fill * 48)
+    assert len(matched) == 1
+    assert matched[0].confidence == 0.15
+    assert matched[0].is_likely_test_value is True
+
+
+def test_apollo_subgraph_api_key_vendor_example_is_test_value():
+    example = (
+        _APSG_PREFIX + "RkZFMjE4ODYtMzk5Qy00QkMzLUExRDYtMDRBMjE5NTdFNTdF"
+        + "_MUU3M0MxQ0MtMjY5OS00QjhBLTk4MjYtQzVFMUJFRjFBQUZB"
+    )
+    matched = _apollo_subgraph("APOLLO_KEY=" + example)
+    assert len(matched) == 1
+    assert matched[0].confidence == 0.15
+
+
+def test_apollo_subgraph_api_key_does_not_collide_with_graph_key():
+    graph_key = "service:" + "my-graph:" + "AbCdEfGhIjKlMnOpQrStUv"
+    types = {f.type for f in scan("APOLLO_KEY=" + graph_key, min_confidence=0.01)}
+    assert "apollo_subgraph_api_key" not in types
+    types = {f.type for f in scan(_APSG_KEY, min_confidence=0.01)}
+    assert "apollo_graph_api_key" not in types
+
+
+def test_apollo_subgraph_api_key_is_typed_not_generic():
+    findings = scan("APOLLO_KEY=" + _APSG_KEY)
+    types = {f.type for f in findings}
+    assert "apollo_subgraph_api_key" in types
+    assert "generic_high_entropy" not in types
+    assert "generic_api_key_env" not in types

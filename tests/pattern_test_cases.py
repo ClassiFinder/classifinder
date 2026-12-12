@@ -9155,6 +9155,25 @@ PATTERN_TEST_CASES: dict[str, dict] = {
         ],
         "min_confidence": 0.90,
     },
+    # ── 2026-12-12 — Apollo GraphOS subgraph API key ──
+    # SYNTHETIC base64-of-UUID segments, split so no contiguous key literal sits in source.
+    # Source: https://www.apollographql.com/docs/graphos/platform/access-management/api-keys/subgraph-api-keys
+    "apollo_subgraph_api_key": {
+        "positives": [
+            'APOLLO_KEY="ak_v2_' + 'RjE5RTU3MTgtRUE3Ni00MUY4LTk5QTUtQkZFQjQwOEFGQ0VE'
+            + '_MzU0OTNFN0MtMjRDRi00NzZELTgwNzctODFGRUQ3NEY0MzZG"',
+            "export APOLLO_KEY=ak_v2_" + "RkJCQkJFNjctNDBBMS00MTBGLTgyMjAtNkEzRjA0NzhERDY3"
+            + "_NUNCMzI1M0EtMDUwNC00NzdCLTgxM0ItNTU5M0ZFNjZERTk2",
+        ],
+        "negatives": [
+            # Second segment one char short, a graph API key, and a doc placeholder.
+            "ak_v2_" + "RjE5RTU3MTgtRUE3Ni00MUY4LTk5QTUtQkZFQjQwOEFGQ0VE"
+            + "_MzU0OTNFN0MtMjRDRi00NzZELTgwNzctODFGRUQ3NEY0MzZ",
+            "service:my-graph:" + "AbCdEfGhIjKlMnOpQrStUv",
+            'APOLLO_KEY="ak_v2_..."',
+        ],
+        "min_confidence": 0.90,
+    },
 }
 
 # fmt: on
