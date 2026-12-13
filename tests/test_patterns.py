@@ -27342,3 +27342,99 @@ def test_apollo_graph_api_key_is_typed_not_generic():
     assert "apollo_graph_api_key" in types
     assert "generic_high_entropy" not in types
     assert "generic_api_key_env" not in types
+
+
+# ── 2026-12-13 — Polar customer session token ────────────────────────────
+# 'polar_cst_' + exactly 43 base62 (37 random + 6-char base62 CRC32), per the
+# vendor's server/polar/customer_session/service.py + kit/crypto.py. Bodies are
+# SYNTHETIC (SHA-512 over 'classifinder-polar-cst-synthetic-<n>', checksums
+# not valid) and the prefix is split so no contiguous token literal exists.
+_PCST_PREFIX = "polar" + "_cst_"
+_PCST_BODY = "WPOhUz9BNScU5do4tAZKQdm7fSAfsZEnSCUvSN2WryB"
+_PCST_BODY_2 = "cYjfWcRdi7Z5l6cOFNtd88FbRCyG2C5eRjv4zrdDQUJ"
+_PCST = _PCST_PREFIX + _PCST_BODY
+_PCST_2 = _PCST_PREFIX + _PCST_BODY_2
+
+
+def _polar_cst(text):
+    return [
+        f for f in scan(text, min_confidence=0.01)
+        if f.type == "polar_customer_session_token"
+    ]
+
+
+def test_polar_customer_session_token_true_positives():
+    for text in (
+        _PCST,
+        "POLAR_CUSTOMER_SESSION_TOKEN=" + _PCST,
+        "Authorization: Bearer " + _PCST_2,
+        '{"token": "' + _PCST + '", "expires_at": "2026-12-13T12:00:00Z"}',
+        "https://polar.sh/acme/portal?customer_session_token=" + _PCST_2,
+        "const polar = new Polar({ accessToken: '" + _PCST + "' });",
+    ):
+        matched = _polar_cst(text)
+        assert len(matched) == 1, "not detected: " + text[:80]
+        assert matched[0].severity == "medium"
+        assert matched[0].provider == "polar"
+        assert matched[0].is_likely_test_value is False
+        assert matched[0].confidence >= 0.90
+
+
+def test_polar_customer_session_token_span_is_exactly_the_token():
+    for text, tok in (
+        ("POLAR_CUSTOMER_SESSION_TOKEN=" + _PCST, _PCST),
+        ('"token":"' + _PCST_2 + '"', _PCST_2),
+        ("?customer_session_token=" + _PCST + "&x=1", _PCST),
+    ):
+        matched = _polar_cst(text)
+        assert len(matched) == 1, text[:60]
+        assert text[matched[0].span_start:matched[0].span_end] == tok
+
+
+def test_polar_customer_session_token_true_negatives():
+    for neg in (
+        # Wrong body width.
+        _PCST_PREFIX + _PCST_BODY[:-1],
+        _PCST_PREFIX + _PCST_BODY + "Q",
+        # '_' / '-' never appear in the base62 body.
+        _PCST_PREFIX + _PCST_BODY[:20] + "-" + _PCST_BODY[21:],
+        _PCST_PREFIX + _PCST_BODY[:20] + "_" + _PCST_BODY[21:],
+        # Only the exact lowercase prefix.
+        "POLAR" + "_CST_" + _PCST_BODY,
+        "polar-" + "cst-" + _PCST_BODY,
+        "polar_" + "cs_t" + _PCST_BODY,
+        # Docs placeholders and prose.
+        "POLAR_CUSTOMER_SESSION_TOKEN=polar" + "_cst_...",
+        "Customer session tokens start with polar" + "_cst_ and expire after an hour.",
+        # Not carved out of a longer identifier.
+        "x" + _PCST,
+        "my_" + _PCST,
+        _PCST + "7",
+    ):
+        assert _polar_cst(neg) == [], "wrongly matched: " + neg[:80]
+
+
+def test_polar_customer_session_token_masked_placeholders_score_as_test_values():
+    for ch in ("x", "X", "0"):
+        mask = _PCST_PREFIX + ch * 43
+        matched = _polar_cst("POLAR_CUSTOMER_SESSION_TOKEN=" + mask)
+        assert len(matched) == 1, "not detected: " + mask
+        assert matched[0].is_likely_test_value is True
+        assert matched[0].confidence == pytest.approx(0.15, abs=0.01)
+
+
+def test_polar_customer_session_token_does_not_collide_with_other_polar_tokens():
+    """A customer session token is reported once, as this pattern only, and
+    the sibling polar_pat_ / polar_oat_ / polar_cs_ / polar_at_u_ tokens are
+    never claimed by it."""
+    for text in (
+        _PCST,
+        "POLAR_ACCESS_TOKEN=" + _PCST,
+        "Authorization: Bearer " + _PCST_2,
+    ):
+        types = [f.type for f in scan(text, min_confidence=0.01)]
+        assert types == ["polar_customer_session_token"], (text[:60], types)
+    for other in ("pat_", "oat_", "cs_", "at_u_"):
+        tok = "polar_" + other + _PCST_BODY
+        types = {f.type for f in scan("POLAR_TOKEN=" + tok, min_confidence=0.01)}
+        assert "polar_customer_session_token" not in types, (other, types)
