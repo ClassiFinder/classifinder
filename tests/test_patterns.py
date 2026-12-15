@@ -27577,3 +27577,113 @@ def test_polar_client_registration_token_redaction_keeps_the_variable_name():
     assert _POLAR_CRT_BODY_2 not in redacted_text
     assert "POLAR_REGISTRATION_ACCESS_TOKEN=" in redacted_text
     assert "registration_access_token: " in redacted_text
+
+
+# ═══════════════════════════════════════════════
+# LARK / FEISHU CUSTOM BOT WEBHOOK URL (2026-12-15)
+# ═══════════════════════════════════════════════
+# https://open.{feishu.cn|larksuite.com}/open-apis/bot/v2/hook/<8-4-4-4-12 hex>.
+# The vendor tells users to keep the webhook address secret: anyone holding it
+# can post messages into the group. Hook ids below are SYNTHETIC uuid4 values,
+# split so no contiguous webhook literal exists in source.
+# Source: https://open.larksuite.com/document/client-docs/bot-v3/add-custom-bot
+_LARK_FEISHU_BASE = "https://open.feishu" + ".cn/open-apis/bot/v2/hook/"
+_LARK_INTL_BASE = "https://open.larksuite" + ".com/open-apis/bot/v2/hook/"
+_LARK_HOOK = "3f2a9c1e-5b7d-4e8a" + "-9c61-0d4b7e2f8a35"
+_LARK_HOOK2 = "a81c47d2-06e9-4b3f" + "-b25a-7e19c0d63f84"
+_LARK_FEISHU_URL = _LARK_FEISHU_BASE + _LARK_HOOK
+_LARK_INTL_URL = _LARK_INTL_BASE + _LARK_HOOK2
+
+
+def _lark(text):
+    return [f for f in scan(text, min_confidence=0.01) if f.type == "lark_webhook_url"]
+
+
+@pytest.mark.parametrize(
+    "text,url",
+    [
+        ("FEISHU_WEBHOOK=" + _LARK_FEISHU_URL, _LARK_FEISHU_URL),
+        ('lark_webhook_url = "' + _LARK_INTL_URL + '"', _LARK_INTL_URL),
+        (
+            "curl -X POST -H 'Content-Type: application/json' -d"
+            " '{\"msg_type\":\"text\",\"content\":{\"text\":\"hi\"}}' '"
+            + _LARK_FEISHU_URL + "'",
+            _LARK_FEISHU_URL,
+        ),
+        # Bare URL with no context — host + path is the anchor.
+        (_LARK_INTL_URL, _LARK_INTL_URL),
+        # Plain http scheme.
+        ("url: http://open.feishu" + ".cn/open-apis/bot/v2/hook/" + _LARK_HOOK,
+         "http://open.feishu" + ".cn/open-apis/bot/v2/hook/" + _LARK_HOOK),
+        # Uppercase hex is still matched.
+        ("hook: " + _LARK_FEISHU_BASE + _LARK_HOOK.upper(),
+         _LARK_FEISHU_BASE + _LARK_HOOK.upper()),
+        # A trailing query string is not part of the span.
+        ("POST " + _LARK_INTL_URL + "?foo=bar", _LARK_INTL_URL),
+    ],
+)
+def test_lark_webhook_url_true_positives(text, url):
+    matched = _lark(text)
+    assert len(matched) == 1
+    assert matched[0].confidence >= 0.90
+    assert matched[0].severity == "medium"
+    assert matched[0].provider == "lark"
+    assert matched[0].is_likely_test_value is False
+    assert text[matched[0].span_start : matched[0].span_end] == url
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        # Placeholders from the vendor docs / prose.
+        _LARK_FEISHU_BASE + "****",
+        _LARK_INTL_BASE + "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx",
+        _LARK_FEISHU_BASE + "YOUR_HOOK_ID",
+        # Hook id truncated, unhyphenated, or running on.
+        _LARK_FEISHU_BASE + _LARK_HOOK[:30],
+        _LARK_FEISHU_BASE + _LARK_HOOK.replace("-", ""),
+        _LARK_FEISHU_BASE + _LARK_HOOK + "abc",
+        _LARK_FEISHU_BASE + _LARK_HOOK + "-1",
+        # Other host / other API path.
+        "https://open.example" + ".com/open-apis/bot/v2/hook/" + _LARK_HOOK,
+        "https://open.feishu" + ".cn/open-apis/bot/v1/hook/" + _LARK_HOOK,
+        "https://open.feishu" + ".cn/open-apis/im/v1/messages/" + _LARK_HOOK,
+        # Host must not be carved out of a longer hostname.
+        "https://xopen.feishu" + ".cn/open-apis/bot/v2/hook/" + _LARK_HOOK,
+        # A bare UUID with no Lark URL.
+        "request_id=" + _LARK_HOOK,
+    ],
+)
+def test_lark_webhook_url_true_negatives(text):
+    assert _lark(text) == []
+
+
+@pytest.mark.parametrize(
+    "hook",
+    [
+        "00000000-0000-0000" + "-0000-000000000000",
+        "12345678-1234-1234" + "-1234-123456789012",
+    ],
+)
+@pytest.mark.parametrize("base", [_LARK_FEISHU_BASE, _LARK_INTL_BASE])
+def test_lark_webhook_url_known_test_values(hook, base):
+    matched = _lark(base + hook)
+    assert len(matched) == 1
+    assert matched[0].confidence == 0.15
+    assert matched[0].is_likely_test_value is True
+
+
+def test_lark_webhook_url_is_typed_lark_not_generic():
+    for text in ("FEISHU_WEBHOOK=" + _LARK_FEISHU_URL, "LARK_WEBHOOK=" + _LARK_INTL_URL):
+        types = [f.type for f in scan(text, min_confidence=0.01)]
+        assert types == ["lark_webhook_url"], types
+
+
+def test_lark_webhook_url_redaction_keeps_the_variable_name():
+    from app.engine.redactor import redact
+
+    text = "FEISHU_WEBHOOK=" + _LARK_FEISHU_URL
+    findings = scan(text, min_confidence=0.01)
+    redacted_text, _ = redact(text, findings, style="label")
+    assert _LARK_HOOK not in redacted_text
+    assert "FEISHU_WEBHOOK=" in redacted_text
