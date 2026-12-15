@@ -579,6 +579,15 @@ _POLAR_RT_O_CASES = "polar_" + "rt_o_" + "M7ZZXnKB5l9KuOG0Lrjg5AgRNXddk5xeovpogk
 # SYNTHETIC (SHA-512 over 'classifinder-polar-cst-synthetic-<n>').
 _POLAR_CST_CASES = "polar" + "_cst_" + "WPOhUz9BNScU5do4tAZKQdm7fSAfsZEnSCUvSN2WryB"
 
+# ── 2026-12-14 ────────────────────────────────────────────────────────────
+# Polar OAuth2 client registration token: 'polar_crt_' + exactly 43 base62.
+# Bodies are SYNTHETIC (SHA-512 over 'classifinder-polar-crt-synthetic-<n>',
+# base62) and the prefix is split so no contiguous token literal is committed.
+_POLAR_CRT_PREFIX_CASES = "polar" + "_crt_"
+_POLAR_CRT_BODY_CASES = "5PktAS0dAcbCKbZnWwLKqlwF2kHKI8fR4Hf6XuoTK6e"
+_POLAR_CRT_CASES = _POLAR_CRT_PREFIX_CASES + _POLAR_CRT_BODY_CASES
+_POLAR_CRT_CASES_2 = _POLAR_CRT_PREFIX_CASES + "S7emn2ids0hNo6py5kgq1M5YeFbB6HpwN9KSgaH06aU"
+
 
 # ── 2026-10-03 ────────────────────────────────────────────────────────────
 # Private Packagist authentication token: packagist_(ort|out|uut|cut)_ + 60
@@ -9214,6 +9223,28 @@ PATTERN_TEST_CASES: dict[str, dict] = {
             "service:" + "orders-graph:" + "container_name_1234567",
         ],
         "min_confidence": 0.85,
+    },
+    # ── 2026-12-14 — Polar OAuth2 client registration token ──
+    # 'polar_crt_' + 43 base62 from Polar's server generate_token helper.
+    # Source: https://github.com/polarsource/polar/blob/main/server/polar/oauth2/constants.py
+    "polar_client_registration_token": {
+        "positives": [
+            "POLAR_REGISTRATION_ACCESS_TOKEN=" + _POLAR_CRT_CASES,
+            '{"registration_access_token": "' + _POLAR_CRT_CASES_2 + '"}',
+            "Authorization: Bearer " + _POLAR_CRT_CASES,
+        ],
+        "negatives": [
+            # The body is exactly 43 characters.
+            _POLAR_CRT_CASES[:-1],
+            _POLAR_CRT_CASES + "Q",
+            # Exact lowercase prefix; the public client ID is not a secret.
+            "POLAR" + "_CRT_" + _POLAR_CRT_BODY_CASES,
+            "polar" + "_ci_" + _POLAR_CRT_BODY_CASES,
+            # Must not be carved out of a longer identifier.
+            "my_" + _POLAR_CRT_CASES,
+            "x" + _POLAR_CRT_CASES,
+        ],
+        "min_confidence": 0.90,
     },
 }
 

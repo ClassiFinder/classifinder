@@ -27438,3 +27438,142 @@ def test_polar_customer_session_token_does_not_collide_with_other_polar_tokens()
         tok = "polar_" + other + _PCST_BODY
         types = {f.type for f in scan("POLAR_TOKEN=" + tok, min_confidence=0.01)}
         assert "polar_customer_session_token" not in types, (other, types)
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+# Polar OAuth2 client registration token (polar_crt_) — 2026-12-14
+# ═══════════════════════════════════════════════════════════════════════════
+#
+# Every literal below is SYNTHETIC — SHA-512 over the seed
+# 'classifinder-polar-crt-synthetic-<n>', base62-encoded — and the prefix is
+# split so no contiguous secret literal is committed to source.
+# Source: https://github.com/polarsource/polar/blob/main/server/polar/oauth2/constants.py
+_POLAR_CRT_PREFIX = "polar" + "_crt_"
+_POLAR_CRT_BODY = "5PktAS0dAcbCKbZnWwLKqlwF2kHKI8fR4Hf6XuoTK6e"
+_POLAR_CRT_BODY_2 = "S7emn2ids0hNo6py5kgq1M5YeFbB6HpwN9KSgaH06aU"
+_POLAR_CRT_BODY_3 = "2tjxyg0hd62reQHgRCZWTOsWo3bEPUnNE4L465fHm6C"
+_POLAR_CRT = _POLAR_CRT_PREFIX + _POLAR_CRT_BODY
+_POLAR_CRT_2 = _POLAR_CRT_PREFIX + _POLAR_CRT_BODY_2
+_POLAR_CRT_3 = _POLAR_CRT_PREFIX + _POLAR_CRT_BODY_3
+
+
+def _polar_crt(text):
+    return [
+        f for f in scan(text, min_confidence=0.01)
+        if f.type == "polar_client_registration_token"
+    ]
+
+
+def test_polar_client_registration_token_true_positives():
+    """Detected bare, in env lines, as a Bearer header against the RFC 7592
+    client-configuration endpoint, and in the JSON registration response."""
+    for text in (
+        _POLAR_CRT,
+        "POLAR_REGISTRATION_ACCESS_TOKEN=" + _POLAR_CRT,
+        'POLAR_CLIENT_REGISTRATION_TOKEN="' + _POLAR_CRT_2 + '"',
+        "Authorization: Bearer " + _POLAR_CRT_3,
+        "curl -H 'Authorization: Bearer " + _POLAR_CRT
+        + "' https://api.polar.sh/v1/oauth2/register/polar_ci_abc",
+        '{"client_id": "polar_ci_abc", "registration_access_token": "' + _POLAR_CRT_2 + '"}',
+    ):
+        matched = _polar_crt(text)
+        assert len(matched) == 1, "not detected: " + text[:70]
+        assert matched[0].severity == "high"
+        assert matched[0].provider == "polar"
+        assert matched[0].is_likely_test_value is False
+        assert matched[0].confidence >= 0.90
+
+
+def test_polar_client_registration_token_span_is_exactly_the_secret():
+    """The span is the whole 53-character token, prefix included."""
+    for text, tok in (
+        ("POLAR_REGISTRATION_ACCESS_TOKEN=" + _POLAR_CRT, _POLAR_CRT),
+        ('"registration_access_token": "' + _POLAR_CRT_2 + '"', _POLAR_CRT_2),
+        ("Bearer " + _POLAR_CRT_3 + "\n", _POLAR_CRT_3),
+    ):
+        matched = _polar_crt(text)
+        assert len(matched) == 1
+        assert text[matched[0].span_start:matched[0].span_end] == tok
+        assert len(tok) == 53
+
+
+def test_polar_client_registration_token_true_negatives():
+    """Exact lowercase 'polar_crt_' prefix, body exactly 43 base62."""
+    for neg in (
+        _POLAR_CRT_PREFIX + _POLAR_CRT_BODY[:-1],
+        _POLAR_CRT_PREFIX + _POLAR_CRT_BODY[:20],
+        _POLAR_CRT_PREFIX + _POLAR_CRT_BODY[:20] + "_" + _POLAR_CRT_BODY[21:],
+        _POLAR_CRT_PREFIX + _POLAR_CRT_BODY[:20] + "-" + _POLAR_CRT_BODY[21:],
+        "POLAR" + "_CRT_" + _POLAR_CRT_BODY,
+        "polar" + "-crt-" + _POLAR_CRT_BODY,
+        "polar" + "_crt" + _POLAR_CRT_BODY,
+        "polar" + "_ci_" + _POLAR_CRT_BODY,
+        _POLAR_CRT_BODY,
+        _POLAR_CRT_PREFIX + "...",
+        _POLAR_CRT_PREFIX + "your_registration_token",
+        "POLAR_REGISTRATION_ACCESS_TOKEN=" + _POLAR_CRT_PREFIX + "<token>",
+        "Polar registration tokens start with polar" + "_crt_ and are 53 characters.",
+    ):
+        assert _polar_crt(neg) == [], "wrongly matched: " + neg[:70]
+
+
+def test_polar_client_registration_token_is_not_carved_out_of_a_longer_token():
+    for neg in (
+        "x" + _POLAR_CRT,
+        "9" + _POLAR_CRT,
+        "my_" + _POLAR_CRT,
+        _POLAR_CRT + "Q",
+        _POLAR_CRT + "7",
+    ):
+        assert _polar_crt(neg) == [], "wrongly matched: " + neg[:70]
+
+
+def test_polar_client_registration_token_masked_placeholders_score_as_test_values():
+    for ch in ("x", "X", "0"):
+        mask = _POLAR_CRT_PREFIX + ch * 43
+        matched = _polar_crt("POLAR_REGISTRATION_ACCESS_TOKEN=" + mask)
+        assert len(matched) == 1, "not detected: " + mask
+        assert matched[0].is_likely_test_value is True
+        assert matched[0].confidence == pytest.approx(0.15, abs=0.01)
+
+
+def test_polar_client_registration_token_does_not_collide():
+    """Reported once, as this pattern only — generic fallbacks dedup away."""
+    for text in (
+        _POLAR_CRT,
+        "POLAR_REGISTRATION_ACCESS_TOKEN=" + _POLAR_CRT,
+        "api_key=" + _POLAR_CRT_2,
+        "token=" + _POLAR_CRT_3,
+        '{"secret": "' + _POLAR_CRT_2 + '"}',
+    ):
+        findings = scan(text, min_confidence=0.01)
+        assert [f.type for f in findings] == ["polar_client_registration_token"], text[:40]
+
+
+def test_polar_client_registration_token_does_not_cross_match_sibling_polar_tokens():
+    """All Polar generate_token prefixes share one body shape; each is claimed
+    by its own pattern only."""
+    for prefix, expected in (
+        ("polar" + "_pat_", "polar_personal_access_token"),
+        ("polar" + "_oat_", "polar_organization_access_token"),
+        ("polar" + "_cs_", "polar_oauth2_client_secret"),
+        ("polar" + "_crt_", "polar_client_registration_token"),
+        ("polar" + "_at_u_", "polar_oauth2_access_token"),
+    ):
+        types = [f.type for f in scan(prefix + _POLAR_CRT_BODY, min_confidence=0.01)]
+        assert types == [expected], prefix
+
+
+def test_polar_client_registration_token_redaction_keeps_the_variable_name():
+    from app.engine.redactor import redact
+
+    text = (
+        "POLAR_REGISTRATION_ACCESS_TOKEN=" + _POLAR_CRT + "\n"
+        + "registration_access_token: " + _POLAR_CRT_2
+    )
+    findings = scan(text, min_confidence=0.01)
+    redacted_text, _ = redact(text, findings, style="label")
+    assert _POLAR_CRT_BODY not in redacted_text
+    assert _POLAR_CRT_BODY_2 not in redacted_text
+    assert "POLAR_REGISTRATION_ACCESS_TOKEN=" in redacted_text
+    assert "registration_access_token: " in redacted_text
