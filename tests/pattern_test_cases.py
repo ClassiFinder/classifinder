@@ -9246,6 +9246,25 @@ PATTERN_TEST_CASES: dict[str, dict] = {
         ],
         "min_confidence": 0.90,
     },
+    # ── 2026-12-15 — Lark / Feishu custom bot webhook URL ──
+    # SYNTHETIC uuid4 hook ids, split so no contiguous webhook literal sits in source.
+    # Source: https://open.larksuite.com/document/client-docs/bot-v3/add-custom-bot
+    "lark_webhook_url": {
+        "positives": [
+            "FEISHU_WEBHOOK=https://open.feishu" + ".cn/open-apis/bot/v2/hook/"
+            + "3f2a9c1e-5b7d-4e8a" + "-9c61-0d4b7e2f8a35",
+            "webhook: 'https://open.larksuite" + ".com/open-apis/bot/v2/hook/"
+            + "a81c47d2-06e9-4b3f" + "-b25a-7e19c0d63f84'",
+        ],
+        "negatives": [
+            # Wrong host, hook id too short, and the vendor's masked placeholder.
+            "https://open.example" + ".com/open-apis/bot/v2/hook/"
+            + "3f2a9c1e-5b7d-4e8a" + "-9c61-0d4b7e2f8a35",
+            "https://open.feishu" + ".cn/open-apis/bot/v2/hook/" + "3f2a9c1e-5b7d",
+            "POST to https://open.feishu.cn/open-apis/bot/v2/hook/****",
+        ],
+        "min_confidence": 0.90,
+    },
 }
 
 # fmt: on
