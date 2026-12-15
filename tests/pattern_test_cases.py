@@ -574,6 +574,11 @@ _PHR_CASES = _PHR_PREFIX_CASES + _PHOA_BODY_CASES_2
 _POLAR_AT_U_CASES = "polar_" + "at_u_" + "uME09qTk6QNcBmGZ6EJaa03o2BA17FGipMj2HV7rmlG"
 _POLAR_RT_O_CASES = "polar_" + "rt_o_" + "M7ZZXnKB5l9KuOG0Lrjg5AgRNXddk5xeovpogkS2na9"
 
+# ── 2026-12-13 ────────────────────────────────────────────────────────────
+# Polar customer session token: 'polar_cst_' + exactly 43 base62. Body is
+# SYNTHETIC (SHA-512 over 'classifinder-polar-cst-synthetic-<n>').
+_POLAR_CST_CASES = "polar" + "_cst_" + "WPOhUz9BNScU5do4tAZKQdm7fSAfsZEnSCUvSN2WryB"
+
 
 # ── 2026-10-03 ────────────────────────────────────────────────────────────
 # Private Packagist authentication token: packagist_(ort|out|uut|cut)_ + 60
@@ -7105,6 +7110,26 @@ PATTERN_TEST_CASES: dict[str, dict] = {
             "POLAR_" + "AT_U_" + _POLAR_AT_U_CASES[11:],
             # Must not be carved out of a longer identifier.
             "my" + _POLAR_AT_U_CASES,
+        ],
+        "min_confidence": 0.90,
+    },
+
+    # ── 2026-12-13 ───────────────────────────────────────────────────────
+    # Polar customer session token — 'polar_cst_' + 43 base62 (37 random +
+    # 6-char base62 CRC32). Format per the vendor's own server source.
+    # Source: https://github.com/polarsource/polar/blob/main/server/polar/customer_session/service.py
+    "polar_customer_session_token": {
+        "positives": [
+            "POLAR_CUSTOMER_SESSION_TOKEN=" + _POLAR_CST_CASES,
+            "Authorization: Bearer " + _POLAR_CST_CASES,
+            '{"token": "' + _POLAR_CST_CASES + '"}',
+        ],
+        "negatives": [
+            _POLAR_CST_CASES[:-1],
+            _POLAR_CST_CASES + "Q",
+            _POLAR_CST_CASES[:30] + "-" + _POLAR_CST_CASES[31:],
+            "POLAR" + "_CST_" + _POLAR_CST_CASES[10:],
+            "my" + _POLAR_CST_CASES,
         ],
         "min_confidence": 0.90,
     },
