@@ -9265,6 +9265,26 @@ PATTERN_TEST_CASES: dict[str, dict] = {
         ],
         "min_confidence": 0.90,
     },
+    # ── 2026-12-16 — DingTalk custom robot webhook URL ──
+    # SYNTHETIC 64-hex tokens (SHA-256 over 'classifinder-dingtalk-synthetic-<n>'),
+    # split so no contiguous webhook literal sits in source.
+    # Source: https://open.dingtalk.com/document/development/custom-robots-send-group-messages
+    "dingtalk_webhook_url": {
+        "positives": [
+            "DINGTALK_WEBHOOK=https://oapi.dingtalk" + ".com/robot/send?access_" + "token="
+            + "5f59c015419d637b65dc348fe9d5a1cd" + "f5f27ee6a3589296f0dda6758eb37ddb",
+            "webhook: 'https://oapi.dingtalk" + ".com/robot/send?access_" + "token="
+            + "04dfab22c633836ee947a243c7becb2e" + "b845655598829b38b59474eddab87bfd'",
+        ],
+        "negatives": [
+            # Wrong host, token too short, and vendor-style placeholders.
+            "https://oapi.example" + ".com/robot/send?access_" + "token="
+            + "5f59c015419d637b65dc348fe9d5a1cd" + "f5f27ee6a3589296f0dda6758eb37ddb",
+            "https://oapi.dingtalk" + ".com/robot/send?access_" + "token=" + "5f59c015419d637b",
+            "POST to https://oapi.dingtalk.com/robot/send?access_token=BE3xxxx",
+        ],
+        "min_confidence": 0.90,
+    },
 }
 
 # fmt: on

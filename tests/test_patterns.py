@@ -27687,3 +27687,111 @@ def test_lark_webhook_url_redaction_keeps_the_variable_name():
     redacted_text, _ = redact(text, findings, style="label")
     assert _LARK_HOOK not in redacted_text
     assert "FEISHU_WEBHOOK=" in redacted_text
+
+
+# ═══════════════════════════════════════════════
+# DINGTALK CUSTOM ROBOT WEBHOOK URL (2026-12-16)
+# ═══════════════════════════════════════════════
+# https://oapi.dingtalk.com/robot/send?access_token=<64 lowercase hex>, optionally
+# followed by &timestamp=..&sign=.. for signed robots. Anyone holding the URL
+# can post messages into the group. The vendor shows the token only as a
+# placeholder; the 64-hex width was measured, not vendor-stated. Tokens below
+# are SYNTHETIC (SHA-256 over 'classifinder-dingtalk-synthetic-<n>'), split so
+# no contiguous webhook literal exists in source.
+# Source: https://open.dingtalk.com/document/development/custom-robots-send-group-messages
+_DINGTALK_BASE = "https://oapi.dingtalk" + ".com/robot/send?access_" + "token="
+_DINGTALK_TOKEN = "5f59c015419d637b65dc348fe9d5a1cd" + "f5f27ee6a3589296f0dda6758eb37ddb"
+_DINGTALK_TOKEN2 = "04dfab22c633836ee947a243c7becb2e" + "b845655598829b38b59474eddab87bfd"
+_DINGTALK_URL = _DINGTALK_BASE + _DINGTALK_TOKEN
+_DINGTALK_URL2 = _DINGTALK_BASE + _DINGTALK_TOKEN2
+
+
+def _dingtalk(text):
+    return [f for f in scan(text, min_confidence=0.01) if f.type == "dingtalk_webhook_url"]
+
+
+@pytest.mark.parametrize(
+    "text,url",
+    [
+        ("DINGTALK_WEBHOOK=" + _DINGTALK_URL, _DINGTALK_URL),
+        ('dingtalk_webhook_url = "' + _DINGTALK_URL2 + '"', _DINGTALK_URL2),
+        (
+            "curl -H 'Content-Type: application/json' -d"
+            " '{\"msgtype\":\"text\",\"text\":{\"content\":\"hi\"}}' '"
+            + _DINGTALK_URL + "'",
+            _DINGTALK_URL,
+        ),
+        # Bare URL with no context — host + path + parameter is the anchor.
+        (_DINGTALK_URL2, _DINGTALK_URL2),
+        # Plain http scheme.
+        ("url: http://oapi.dingtalk" + ".com/robot/send?access_" + "token=" + _DINGTALK_TOKEN,
+         "http://oapi.dingtalk" + ".com/robot/send?access_" + "token=" + _DINGTALK_TOKEN),
+        # Signed robot: the trailing &timestamp=..&sign=.. is not part of the span.
+        ("POST " + _DINGTALK_URL + "&timestamp=1765843200000&sign=c2lnbmF0dXJl%3D",
+         _DINGTALK_URL),
+    ],
+)
+def test_dingtalk_webhook_url_true_positives(text, url):
+    matched = _dingtalk(text)
+    assert len(matched) == 1
+    assert matched[0].confidence >= 0.90
+    assert matched[0].severity == "medium"
+    assert matched[0].provider == "dingtalk"
+    assert matched[0].is_likely_test_value is False
+    assert text[matched[0].span_start : matched[0].span_end] == url
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        # Placeholders from the vendor docs / prose.
+        _DINGTALK_BASE + "xxx",
+        _DINGTALK_BASE + "BE3xxxx",
+        _DINGTALK_BASE + "XXXXXX",
+        _DINGTALK_BASE + "<your-access-token>",
+        _DINGTALK_BASE + "x" * 64,
+        # Token one short, one long, or running on.
+        _DINGTALK_BASE + _DINGTALK_TOKEN[:63],
+        _DINGTALK_BASE + _DINGTALK_TOKEN + "a",
+        _DINGTALK_BASE + _DINGTALK_TOKEN + "Z",
+        _DINGTALK_BASE + _DINGTALK_TOKEN + "_x",
+        # Uppercase hex is not the issued shape.
+        _DINGTALK_BASE + _DINGTALK_TOKEN.upper(),
+        # Other host / other path / other parameter.
+        "https://oapi.example" + ".com/robot/send?access_" + "token=" + _DINGTALK_TOKEN,
+        "https://oapi.dingtalk" + ".com/robot/sendBySession?access_" + "token=" + _DINGTALK_TOKEN,
+        "https://oapi.dingtalk" + ".com/topapi/message?access_" + "token=" + _DINGTALK_TOKEN,
+        "https://oapi.dingtalk" + ".com/robot/send?session=" + _DINGTALK_TOKEN,
+        # Host must not be carved out of a longer hostname.
+        "https://xoapi.dingtalk" + ".com/robot/send?access_" + "token=" + _DINGTALK_TOKEN,
+        # A bare 64-hex digest with no DingTalk URL.
+        "sha256=" + _DINGTALK_TOKEN,
+    ],
+)
+def test_dingtalk_webhook_url_true_negatives(text):
+    assert _dingtalk(text) == []
+
+
+@pytest.mark.parametrize("token", ["0" * 64, "a" * 64, "f" * 64, "0123456789abcdef" * 4])
+@pytest.mark.parametrize("scheme", ["https", "http"])
+def test_dingtalk_webhook_url_known_test_values(token, scheme):
+    matched = _dingtalk(scheme + _DINGTALK_BASE[len("https"):] + token)
+    assert len(matched) == 1
+    assert matched[0].confidence == 0.15
+    assert matched[0].is_likely_test_value is True
+
+
+def test_dingtalk_webhook_url_is_typed_dingtalk_not_generic():
+    for text in ("DINGTALK_WEBHOOK=" + _DINGTALK_URL, "DING_ROBOT_URL=" + _DINGTALK_URL2):
+        types = [f.type for f in scan(text, min_confidence=0.01)]
+        assert types == ["dingtalk_webhook_url"], types
+
+
+def test_dingtalk_webhook_url_redaction_keeps_the_variable_name():
+    from app.engine.redactor import redact
+
+    text = "DINGTALK_WEBHOOK=" + _DINGTALK_URL
+    findings = scan(text, min_confidence=0.01)
+    redacted_text, _ = redact(text, findings, style="label")
+    assert _DINGTALK_TOKEN not in redacted_text
+    assert "DINGTALK_WEBHOOK=" in redacted_text
