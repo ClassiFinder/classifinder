@@ -27795,3 +27795,69 @@ def test_dingtalk_webhook_url_redaction_keeps_the_variable_name():
     redacted_text, _ = redact(text, findings, style="label")
     assert _DINGTALK_TOKEN not in redacted_text
     assert "DINGTALK_WEBHOOK=" in redacted_text
+
+
+# ═══════════════════════════════════════════════
+# DOCUMENSO API TOKEN (2026-12-17)
+# ═══════════════════════════════════════════════
+# 'api_' + 16 [0-9a-z] (vendor generator: alphaid(16)); the prefix is generic so
+# the pattern is context-gated on the word 'documenso' on the same line.
+# Tokens below are SYNTHETIC, split so no contiguous literal exists in source.
+# Source: https://github.com/documenso/documenso/blob/main/packages/lib/server-only/public-api/create-api-token.ts
+_DOCUMENSO_TOKEN = "api" + "_k3j9x2m1p0q8w7e6"
+_DOCUMENSO_TOKEN2 = "api" + "_7h2n4b6v8c1x3z5m"
+
+
+def _documenso(text):
+    return [f for f in scan(text, min_confidence=0.01) if f.type == "documenso_api_token"]
+
+
+@pytest.mark.parametrize(
+    "text,token",
+    [
+        ("DOCUMENSO_API_TOKEN=" + _DOCUMENSO_TOKEN, _DOCUMENSO_TOKEN),
+        ('documenso: { token: "' + _DOCUMENSO_TOKEN2 + '" }', _DOCUMENSO_TOKEN2),
+        (
+            'curl -H "Authorization: ' + _DOCUMENSO_TOKEN + '" https://app.documenso.com/api/v1/documents',
+            _DOCUMENSO_TOKEN,
+        ),
+    ],
+)
+def test_documenso_api_token_true_positives(text, token):
+    matched = _documenso(text)
+    assert len(matched) == 1
+    assert matched[0].confidence >= 0.85
+    assert matched[0].provider == "documenso"
+    assert matched[0].is_likely_test_value is False
+    assert text[matched[0].span_start : matched[0].span_end] == token
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        _DOCUMENSO_TOKEN,  # bare token, no label
+        "API_TOKEN=" + _DOCUMENSO_TOKEN,
+        "DOCUMENSO_API_TOKEN=api" + "_abcdefghijklmnop",  # all letters
+        "DOCUMENSO_API_TOKEN=" + _DOCUMENSO_TOKEN[:-1],  # too short
+        "DOCUMENSO_API_TOKEN=" + _DOCUMENSO_TOKEN + "x",  # too long
+        "DOCUMENSO_API_TOKEN=" + _DOCUMENSO_TOKEN.upper().replace("API", "api"),  # uppercase
+        "documenso\n" + _DOCUMENSO_TOKEN,  # label on a different line
+    ],
+)
+def test_documenso_api_token_true_negatives(text):
+    assert _documenso(text) == []
+
+
+@pytest.mark.parametrize(
+    "body", ["0123456789abcdef", "0" * 16, "1" * 16, "a1" * 8]
+)
+def test_documenso_api_token_known_test_values(body):
+    matched = _documenso("DOCUMENSO_API_TOKEN=api" + "_" + body)
+    assert len(matched) == 1
+    assert matched[0].confidence == 0.15
+    assert matched[0].is_likely_test_value is True
+
+
+def test_documenso_api_token_does_not_collide_with_smtp2go_or_generic():
+    types = [f.type for f in scan("DOCUMENSO_API_TOKEN=" + _DOCUMENSO_TOKEN)]
+    assert types == ["documenso_api_token"], types
