@@ -9285,6 +9285,22 @@ PATTERN_TEST_CASES: dict[str, dict] = {
         ],
         "min_confidence": 0.90,
     },
+    # ── 2026-12-17 — Documenso API token (context-gated on 'documenso') ──
+    # SYNTHETIC tokens, split so no contiguous token literal sits in source.
+    # Source: https://github.com/documenso/documenso/blob/main/packages/lib/server-only/public-api/create-api-token.ts
+    "documenso_api_token": {
+        "positives": [
+            "DOCUMENSO_API_TOKEN=api" + "_k3j9x2m1p0q8w7e6",
+            "documenso: { token: 'api" + "_7h2n4b6v8c1x3z5m' }",
+        ],
+        "negatives": [
+            # No documenso label, all-letter body, wrong width.
+            "API_TOKEN=api" + "_k3j9x2m1p0q8w7e6",
+            "DOCUMENSO_API_TOKEN=api" + "_abcdefghijklmnop",
+            "DOCUMENSO_API_TOKEN=api" + "_k3j9x2m1p0q8w7e",
+        ],
+        "min_confidence": 0.85,
+    },
 }
 
 # fmt: on
