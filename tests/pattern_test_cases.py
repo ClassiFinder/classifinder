@@ -9301,6 +9301,23 @@ PATTERN_TEST_CASES: dict[str, dict] = {
         ],
         "min_confidence": 0.85,
     },
+    # ── 2026-12-18 — Stellar secret seed (SEP-23 strkey 'S…', context-gated) ──
+    # Vendor fixture seeds from js-stellar-base test/unit/strkey_test.js (valid
+    # CRC16 checksums), split so no contiguous seed literal sits in source.
+    # Source: https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0023.md
+    "stellar_secret_seed": {
+        "positives": [
+            "STELLAR_SECRET_SEED=SBGWKM3CD4IL47QN6X54N6Y33T3" + "JDNVI6AIJ6CD5IM47HG3IG4O36XCU",
+            "const kp = Keypair.fromSecret('SDH6R7PMU4WIUEXSM66LFE4JC" + "UHGYRTLTOXVUV5GUEPITQEO3INRLHER');",
+        ],
+        "negatives": [
+            # No stellar label, wrong second char, wrong width.
+            "TOKEN=SBGWKM3CD4IL47QN6X54N6Y33T3" + "JDNVI6AIJ6CD5IM47HG3IG4O36XCU",
+            "STELLAR_SECRET_SEED=SEGWKM3CD4IL47QN6X54N6Y33T3" + "JDNVI6AIJ6CD5IM47HG3IG4O36XCU",
+            "STELLAR_SECRET_SEED=SBGWKM3CD4IL47QN6X54N6Y33T3" + "JDNVI6AIJ6CD5IM47HG3IG4O36XC",
+        ],
+        "min_confidence": 0.85,
+    },
 }
 
 # fmt: on
