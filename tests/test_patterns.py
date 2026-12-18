@@ -27861,3 +27861,85 @@ def test_documenso_api_token_known_test_values(body):
 def test_documenso_api_token_does_not_collide_with_smtp2go_or_generic():
     types = [f.type for f in scan("DOCUMENSO_API_TOKEN=" + _DOCUMENSO_TOKEN)]
     assert types == ["documenso_api_token"], types
+
+
+# ═══════════════════════════════════════════════
+# STELLAR SECRET SEED (2026-12-18)
+# ═══════════════════════════════════════════════
+# SEP-23 strkey: version byte 18<<3 + 32-byte ED25519 seed + 2-byte CRC16, base32
+# = 'S' + [A-D] + 54 [A-Z2-7] (56 chars). The 1-char prefix collides with any
+# base32 token, so the pattern is context-gated on a Stellar label on the same line.
+# Seeds below are the vendor's own unit-test fixtures (js-stellar-base
+# test/unit/strkey_test.js), split so no contiguous seed literal sits in source.
+# Source: https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0023.md
+_STELLAR_SEED = "SBGWKM3CD4IL47QN6X54N6Y33T3" + "JDNVI6AIJ6CD5IM47HG3IG4O36XCU"
+_STELLAR_SEED2 = "SDH6R7PMU4WIUEXSM66LFE4JC" + "UHGYRTLTOXVUV5GUEPITQEO3INRLHER"
+_STELLAR_SEED3 = "SAYC2LQ322EEHZYWNSKBEW6N6" + "6IRTDREEBUXXU5HPVZGMAXKLIZNM45H"
+
+
+def _stellar(text):
+    return [f for f in scan(text, min_confidence=0.01) if f.type == "stellar_secret_seed"]
+
+
+@pytest.mark.parametrize(
+    "text,seed",
+    [
+        ("STELLAR_SECRET_SEED=" + _STELLAR_SEED, _STELLAR_SEED),
+        ("const kp = Keypair.fromSecret('" + _STELLAR_SEED2 + "');", _STELLAR_SEED2),
+        ('{"secret_seed": "' + _STELLAR_SEED3 + '"}', _STELLAR_SEED3),
+        ("SOROBAN_SECRET_KEY=" + _STELLAR_SEED, _STELLAR_SEED),
+        ("export SEED=" + _STELLAR_SEED2 + "  # stellar testnet account", _STELLAR_SEED2),
+        ("server = Server('https://horizon.stellar.org'); secret = '" + _STELLAR_SEED3 + "'",
+         _STELLAR_SEED3),
+    ],
+)
+def test_stellar_secret_seed_true_positives(text, seed):
+    matched = _stellar(text)
+    assert len(matched) == 1
+    assert matched[0].confidence >= 0.85
+    assert matched[0].provider == "stellar"
+    assert matched[0].severity == "critical"
+    assert matched[0].is_likely_test_value is False
+    assert text[matched[0].span_start : matched[0].span_end] == seed
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        _STELLAR_SEED,  # bare seed, no label
+        "TOKEN=" + _STELLAR_SEED,  # unrelated label
+        "STELLAR_SECRET_SEED=" + "SE" + _STELLAR_SEED[2:],  # second char outside A-D
+        "STELLAR_SECRET_SEED=" + "G" + _STELLAR_SEED[1:],  # public key prefix, not a seed
+        "STELLAR_SECRET_SEED=" + _STELLAR_SEED[:-1],  # too short
+        "STELLAR_SECRET_SEED=" + _STELLAR_SEED + "A",  # too long
+        "STELLAR_SECRET_SEED=" + _STELLAR_SEED.lower(),  # lowercase is not strkey
+        "STELLAR_SECRET_SEED=" + _STELLAR_SEED[:20] + "1" + _STELLAR_SEED[21:],  # '1' not base32
+        "stellar\n" + _STELLAR_SEED,  # label on a different line
+    ],
+)
+def test_stellar_secret_seed_true_negatives(text):
+    assert _stellar(text) == []
+
+
+def test_stellar_secret_seed_known_test_value_all_zero_seed():
+    # Strkey encoding of the all-zero 32-byte seed — a placeholder, pinned at 0.15.
+    zero = "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" + "BSU2"
+    matched = _stellar("STELLAR_SECRET_SEED=" + zero)
+    assert len(matched) == 1
+    assert matched[0].confidence == 0.15
+    assert matched[0].is_likely_test_value is True
+
+
+def test_stellar_secret_seed_does_not_collide_with_generic():
+    types = [f.type for f in scan("STELLAR_SECRET_SEED=" + _STELLAR_SEED)]
+    assert types == ["stellar_secret_seed"], types
+
+
+def test_stellar_secret_seed_redaction_removes_seed():
+    from app.engine.redactor import redact
+
+    text = "STELLAR_SECRET_SEED=" + _STELLAR_SEED
+    findings = scan(text)
+    redacted_text, _ = redact(text, findings, style="label")
+    assert _STELLAR_SEED not in redacted_text
+    assert "STELLAR_SECRET_SEED=" in redacted_text
