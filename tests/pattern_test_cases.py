@@ -9301,6 +9301,22 @@ PATTERN_TEST_CASES: dict[str, dict] = {
         ],
         "min_confidence": 0.85,
     },
+    # ── 2026-12-19 — Coralogix team API key ('cxtp_' + 20-64 [A-Za-z0-9_-]) ──
+    # SYNTHETIC keys, split so no contiguous key literal sits in source.
+    # Source: https://github.com/coralogix/cx-cli/blob/master/src/commands/olly/scheduled_tasks.rs#L21-L22
+    "coralogix_team_api_key": {
+        "positives": [
+            "CORALOGIX_API_KEY=cx" + "tp_Q7mK2pX9vR4tL8nB3wZ6yH1jD5fG0s",
+            "private_key: \"cx" + "tp_k9F_2mQx-7RtLp4Wz8NvB3cYh6Jd1Ae\"",
+        ],
+        "negatives": [
+            # Personal-key prefix, body too short, prefix glued to an identifier.
+            "CORALOGIX_API_KEY=cx" + "up_Q7mK2pX9vR4tL8nB3wZ6yH1jD5fG0s",
+            "CORALOGIX_API_KEY=cx" + "tp_Q7mK2pX9vR4tL8nB3",
+            "abccx" + "tp_Q7mK2pX9vR4tL8nB3wZ6yH1jD5fG0s",
+        ],
+        "min_confidence": 0.90,
+    },
 }
 
 # fmt: on
