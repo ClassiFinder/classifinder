@@ -27943,3 +27943,156 @@ def test_stellar_secret_seed_redaction_removes_seed():
     redacted_text, _ = redact(text, findings, style="label")
     assert _STELLAR_SEED not in redacted_text
     assert "STELLAR_SECRET_SEED=" in redacted_text
+# CORALOGIX TEAM API KEY (2026-12-19)
+# ═══════════════════════════════════════════════
+# 'cxtp_' + 20-64 [A-Za-z0-9_-]. Prefix per the vendor's own CLI constant
+# (TEAM_KEY_PREFIX = "cxtp_"); charset and 20-char floor per the vendor's own
+# key-shape redaction regex in its e2e harness. The 64 cap is ours.
+# Keys below are SYNTHETIC, split so no contiguous key literal sits in source.
+# Source: https://github.com/coralogix/cx-cli/blob/master/src/commands/olly/scheduled_tasks.rs#L21-L22
+_CX_PREFIX = "cx" + "tp_"
+_CORALOGIX_KEY = _CX_PREFIX + "Q7mK2pX9vR4tL8nB3wZ6yH1jD5fG0s"
+_CORALOGIX_KEY2 = _CX_PREFIX + "k9F_2mQx-7RtLp4Wz8NvB3cYh6Jd1Ae"
+
+
+def _coralogix(text):
+    return [f for f in scan(text, min_confidence=0.01) if f.type == "coralogix_team_api_key"]
+
+
+@pytest.mark.parametrize(
+    "text,key",
+    [
+        ("CORALOGIX_API_KEY=" + _CORALOGIX_KEY, _CORALOGIX_KEY),
+        ('coralogix:\n  private_key: "' + _CORALOGIX_KEY2 + '"', _CORALOGIX_KEY2),
+        (
+            'curl -H "Authorization: Bearer ' + _CORALOGIX_KEY + '" https://api.coralogix.com/api/v1/logs',
+            _CORALOGIX_KEY,
+        ),
+        (_CORALOGIX_KEY, _CORALOGIX_KEY),  # bare: the prefix is self-identifying
+        (_CX_PREFIX + "A1b2C3d4E5f6G7h8I9j0", _CX_PREFIX + "A1b2C3d4E5f6G7h8I9j0"),  # 20 = floor
+        (_CX_PREFIX + "Zx9" * 21 + "q", _CX_PREFIX + "Zx9" * 21 + "q"),  # 64 = cap
+    ],
+)
+def test_coralogix_team_api_key_true_positives(text, key):
+    matched = _coralogix(text)
+    assert len(matched) == 1
+    assert matched[0].confidence >= 0.95
+    assert matched[0].provider == "coralogix"
+    assert matched[0].severity == "high"
+    assert matched[0].is_likely_test_value is False
+    assert text[matched[0].span_start : matched[0].span_end] == key
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "cx" + "up_Q7mK2pX9vR4tL8nB3wZ6yH1jD5fG0s",  # personal-key prefix: not this pattern
+        _CX_PREFIX + "A1b2C3d4E5f6G7h8I9j",  # 19 chars: below the vendor floor
+        _CX_PREFIX + "Zx9" * 21 + "qr",  # 65 chars: over the cap, matches nothing
+        "abc" + _CORALOGIX_KEY,  # prefix glued to a longer identifier
+        "my_" + _CORALOGIX_KEY,
+        "CXTP_Q7mK2pX9vR4tL8nB3wZ6yH1jD5fG0s",  # uppercase prefix
+    ],
+)
+def test_coralogix_team_api_key_true_negatives(text):
+    assert _coralogix(text) == []
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        _CX_PREFIX + "YourSendYourDataAPIKey",
+        _CX_PREFIX + "x" * 32,
+        _CX_PREFIX + "0" * 32,
+    ],
+)
+def test_coralogix_team_api_key_known_test_values(value):
+    matched = _coralogix("CORALOGIX_PRIVATE_KEY=" + value)
+    assert len(matched) == 1
+    assert matched[0].confidence == 0.15
+    assert matched[0].is_likely_test_value is True
+
+
+def test_coralogix_team_api_key_does_not_collide():
+    types = [f.type for f in scan("CORALOGIX_API_KEY=" + _CORALOGIX_KEY)]
+    assert types == ["coralogix_team_api_key"], types
+
+
+# ═══════════════════════════════════════════════
+# CORALOGIX PERSONAL API KEY (2026-12-20)
+# ═══════════════════════════════════════════════
+# 'cxup_' + 20-64 [A-Za-z0-9_-]. Prefix per the vendor's own CLI source comment
+# ("Personal keys start with cxup_"); charset and 20-char floor per the vendor's
+# own key-shape redaction regex in its e2e harness. The 64 cap is ours.
+# Keys below are SYNTHETIC, split so no contiguous key literal sits in source.
+# Source: https://github.com/coralogix/cx-cli/blob/master/src/commands/olly/scheduled_tasks.rs#L21-L22
+_CXUP_PREFIX = "cx" + "up_"
+_CORALOGIX_PKEY = _CXUP_PREFIX + "W3pR8vN1qT6zK4mY9xB2cL7hF5dJ0g"
+_CORALOGIX_PKEY2 = _CXUP_PREFIX + "a8H_3nVq-6PsKr2Xy7MtC4bZg9Lf1Eu"
+
+
+def _coralogix_personal(text):
+    return [
+        f for f in scan(text, min_confidence=0.01) if f.type == "coralogix_personal_api_key"
+    ]
+
+
+@pytest.mark.parametrize(
+    "text,key",
+    [
+        ("CORALOGIX_API_KEY=" + _CORALOGIX_PKEY, _CORALOGIX_PKEY),
+        ('coralogix:\n  personal_key: "' + _CORALOGIX_PKEY2 + '"', _CORALOGIX_PKEY2),
+        (
+            'curl -H "Authorization: Bearer ' + _CORALOGIX_PKEY + '" https://api.coralogix.com/mgmt',
+            _CORALOGIX_PKEY,
+        ),
+        (_CORALOGIX_PKEY, _CORALOGIX_PKEY),  # bare: the prefix is self-identifying
+        (_CXUP_PREFIX + "B2c3D4e5F6g7H8i9J0k1", _CXUP_PREFIX + "B2c3D4e5F6g7H8i9J0k1"),  # floor
+        (_CXUP_PREFIX + "Qw7" * 21 + "z", _CXUP_PREFIX + "Qw7" * 21 + "z"),  # 64 = cap
+    ],
+)
+def test_coralogix_personal_api_key_true_positives(text, key):
+    matched = _coralogix_personal(text)
+    assert len(matched) == 1
+    assert matched[0].confidence >= 0.95
+    assert matched[0].provider == "coralogix"
+    assert matched[0].severity == "critical"
+    assert matched[0].is_likely_test_value is False
+    assert text[matched[0].span_start : matched[0].span_end] == key
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "cx" + "tp_W3pR8vN1qT6zK4mY9xB2cL7hF5dJ0g",  # team-key prefix: not this pattern
+        _CXUP_PREFIX + "B2c3D4e5F6g7H8i9J0k",  # 19 chars: below the vendor floor
+        _CXUP_PREFIX + "Qw7" * 21 + "zr",  # 65 chars: over the cap, matches nothing
+        "abc" + _CORALOGIX_PKEY,  # prefix glued to a longer identifier
+        "my_" + _CORALOGIX_PKEY,
+        "CXUP_W3pR8vN1qT6zK4mY9xB2cL7hF5dJ0g",  # uppercase prefix
+    ],
+)
+def test_coralogix_personal_api_key_true_negatives(text):
+    assert _coralogix_personal(text) == []
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        _CXUP_PREFIX + "YourPersonalAPIKeyHere",
+        _CXUP_PREFIX + "x" * 32,
+        _CXUP_PREFIX + "0" * 32,
+    ],
+)
+def test_coralogix_personal_api_key_known_test_values(value):
+    matched = _coralogix_personal("CORALOGIX_API_KEY=" + value)
+    assert len(matched) == 1
+    assert matched[0].confidence == 0.15
+    assert matched[0].is_likely_test_value is True
+
+
+def test_coralogix_personal_api_key_does_not_collide():
+    types = [f.type for f in scan("CORALOGIX_API_KEY=" + _CORALOGIX_PKEY)]
+    assert types == ["coralogix_personal_api_key"], types
+    team = [f.type for f in scan("CORALOGIX_API_KEY=" + "cx" + "tp_" + "W3pR8vN1qT6zK4mY9xB2cL7hF5dJ0g")]
+    assert team == ["coralogix_team_api_key"], team
