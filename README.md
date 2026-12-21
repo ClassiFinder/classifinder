@@ -10,7 +10,7 @@ This repository is the server behind [api.classifinder.ai](https://api.classifin
 
 - **500+ detection patterns** — cloud, AI/LLM providers, payments, VCS and package registries, databases, comms and observability tools, identity, generic high-entropy credentials, plus prompt-injection markers mapped to the [SAFE-MCP](https://github.com/safe-mcp/safe-mcp) technique catalog.
 - **Stateless by design** — no database of scanned text, no request-body logging, and full secret values never leave the server.
-- **Runs anywhere** — hosted API, one `docker run`, or from source.
+- **Runs anywhere** — one `docker run`, from source, or a free hosted API to try it.
 
 ## Contents
 
@@ -28,21 +28,19 @@ This repository is the server behind [api.classifinder.ai](https://api.classifin
 
 ## Quick start
 
-**Hosted** — get a free key at [classifinder.ai](https://classifinder.ai), then:
-
-```bash
-curl -s -X POST https://api.classifinder.ai/v1/scan \
-  -H "X-API-Key: $CLASSIFINDER_API_KEY" -H 'Content-Type: application/json' \
-  -d '{"text":"Deploy with AWS_ACCESS_KEY_ID=AKIAQWERTYUIOPASDFGH"}'
-```
-
 **Self-hosted** — one container, no database, no outbound calls:
 
 ```bash
 docker run -d --name classifinder -p 8000:8000 \
   -e CLASSIFINDER_API_KEYS=change-me \
   ghcr.io/classifinder/classifinder:latest
+
+curl -s -X POST http://localhost:8000/v1/scan \
+  -H 'X-API-Key: change-me' -H 'Content-Type: application/json' \
+  -d '{"text":"Deploy with AWS_ACCESS_KEY_ID=AKIAQWERTYUIOPASDFGH"}'
 ```
+
+**Hosted** — to try it without installing anything, get a free key at [classifinder.ai](https://classifinder.ai) and send the same request to `https://api.classifinder.ai`. It's limited to 60 requests a minute; there is no paid version.
 
 **Python** — the [SDK](https://pypi.org/project/classifinder/) works with either:
 
