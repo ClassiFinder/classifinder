@@ -23,6 +23,11 @@ class Settings:
     # Max payload size in bytes (free tier default: 256 KB).
     max_payload_bytes: int
 
+    # Serve the unauthenticated landing-page demo (POST /v1/demodemo).
+    # Off by default so self-hosted servers don't expose an open scan route;
+    # fly.toml turns it on for the hosted API.
+    demo_enabled: bool
+
     # App metadata
     app_version: str
     app_name: str
@@ -36,6 +41,9 @@ class Settings:
         )
         self.max_payload_bytes = int(
             os.environ.get("CLASSIFINDER_MAX_PAYLOAD_BYTES", str(256 * 1024))
+        )
+        self.demo_enabled = (
+            os.environ.get("CLASSIFINDER_DEMO_ENABLED", "").strip().lower() in {"1", "true", "yes"}
         )
         self.app_version = os.environ.get("CLASSIFINDER_VERSION", "1.0.0")
         self.app_name = "ClassiFinder API"

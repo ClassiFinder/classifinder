@@ -146,7 +146,9 @@ def create_app() -> FastAPI:
     app.include_router(redact.router)
     app.include_router(feedback.router)
     app.include_router(keys.router)
-    app.include_router(demo.router)
+    # Unauthenticated, so opt-in: only the hosted API enables it (see fly.toml).
+    if settings.demo_enabled:
+        app.include_router(demo.router)
 
     return app
 
