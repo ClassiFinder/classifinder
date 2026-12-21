@@ -15,6 +15,7 @@ dependencies = [
 [project.optional-dependencies]
 dev = [
     "pytest>=8.0.0",
+    "hypothesis>=6.100.0",
 ]
 
 [tool.pytest.ini_options]
@@ -23,3 +24,17 @@ python_files = ["test_*.py"]
 
 [tool.ruff]
 line-length = 100
+
+# Mutation testing (one-off audits, not CI): `pip install mutmut` then
+# `CLASSIFINDER_API_KEYS=ss_test_... mutmut run` and `mutmut results`.
+# Targets the engine logic; the pattern regexes are covered example-by-example.
+[tool.mutmut]
+paths_to_mutate = [
+    "app/engine/scanner.py",
+    "app/engine/redactor.py",
+    "app/engine/entropy.py",
+    "app/engine/false_positives.py",
+    "app/engine/decoders.py",
+]
+tests_dir = ["tests/"]
+also_copy = ["app/", "tests/"]

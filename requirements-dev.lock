@@ -27,6 +27,8 @@ httptools==0.7.1
     # via uvicorn
 httpx==0.28.1
     # via classifinder (pyproject.toml)
+hypothesis==6.177.1
+    # via classifinder (pyproject.toml)
 idna==3.11
     # via
     #   anyio
@@ -53,6 +55,8 @@ python-dotenv==1.2.2
     # via uvicorn
 pyyaml==6.0.3
     # via uvicorn
+sortedcontainers==2.4.0
+    # via hypothesis
 starlette==1.0.0
     # via fastapi
 typing-extensions==4.15.0

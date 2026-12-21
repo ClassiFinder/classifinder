@@ -9,3 +9,7 @@ build/
 .DS_Store
 .claude/settings.local.json
 .gstack/
+
+# Mutation testing / property-based testing artefacts
+mutants/
+.hypothesis/
