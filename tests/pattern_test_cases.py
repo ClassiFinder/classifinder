@@ -9350,6 +9350,23 @@ PATTERN_TEST_CASES: dict[str, dict] = {
         ],
         "min_confidence": 0.90,
     },
+    # ── 2026-12-21 — Runway (RunwayML) API key ('key_' + exactly 128 lowercase hex) ──
+    # SYNTHETIC keys, split so no contiguous key literal sits in source.
+    # Source: https://docs.dev.runwayml.com/
+    "runway_api_key": {
+        "positives": [
+            "RUNWAYML_API_SECRET=ke" + "y_" + "3fa9c1d7e2b84056a1c9e3d7f2b84051" * 4,
+            "export RUNWAYML_API_SECRET=ke" + "y_" + "7b1e4d90a3c2f58816d0e9b4a7c3f2e1" * 4,
+        ],
+        "negatives": [
+            # 64-hex (dotenv shape), 127-hex, 129-hex, uppercase hex, glued prefix.
+            "RUNWAYML_API_SECRET=ke" + "y_" + "7b1e4d90a3c2f58816d0e9b4a7c3f2e1" * 2,
+            "RUNWAYML_API_SECRET=ke" + "y_" + "7b1e4d90a3c2f58816d0e9b4a7c3f2e1" * 4 + "a",
+            "RUNWAYML_API_SECRET=ke" + "y_" + "7B1E4D90A3C2F58816D0E9B4A7C3F2E1" * 4,
+            "RUNWAYML_API_SECRET=my_ke" + "y_" + "7b1e4d90a3c2f58816d0e9b4a7c3f2e1" * 4,
+        ],
+        "min_confidence": 0.85,
+    },
 }
 
 # fmt: on

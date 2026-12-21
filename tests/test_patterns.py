@@ -28096,3 +28096,70 @@ def test_coralogix_personal_api_key_does_not_collide():
     assert types == ["coralogix_personal_api_key"], types
     team = [f.type for f in scan("CORALOGIX_API_KEY=" + "cx" + "tp_" + "W3pR8vN1qT6zK4mY9xB2cL7hF5dJ0g")]
     assert team == ["coralogix_team_api_key"], team
+
+
+# ═══════════════════════════════════════════════
+# RUNWAY (RUNWAYML) API KEY (2026-12-21)
+# ═══════════════════════════════════════════════
+# 'key_' + exactly 128 lowercase hex. Prefix and RUNWAYML_API_SECRET per the
+# vendor's docs; the 128-hex width is measured, not vendor-documented.
+# Keys below are SYNTHETIC, split so no contiguous key literal sits in source.
+# Source: https://docs.dev.runwayml.com/
+_RUNWAY_PREFIX = "ke" + "y_"
+_RUNWAY_KEY = _RUNWAY_PREFIX + "3fa9c1d7e2b84056a1c9e3d7f2b84051" * 4
+_RUNWAY_KEY2 = _RUNWAY_PREFIX + "c4d8e1f7a2b9035d6e1f8a7c4b2d9e03" * 4
+
+
+def _runway(text):
+    return [f for f in scan(text, min_confidence=0.01) if f.type == "runway_api_key"]
+
+
+@pytest.mark.parametrize(
+    "text,key",
+    [
+        ("RUNWAYML_API_SECRET=" + _RUNWAY_KEY, _RUNWAY_KEY),
+        ('export RUNWAYML_API_SECRET="' + _RUNWAY_KEY2 + '"', _RUNWAY_KEY2),
+        ("new RunwayML({ apiKey: '" + _RUNWAY_KEY + "' })", _RUNWAY_KEY),
+        (_RUNWAY_KEY, _RUNWAY_KEY),  # bare: exact width is the anchor
+    ],
+)
+def test_runway_api_key_true_positives(text, key):
+    matched = _runway(text)
+    assert len(matched) == 1
+    assert matched[0].confidence >= 0.85
+    assert matched[0].provider == "runway"
+    assert matched[0].severity == "high"
+    assert matched[0].is_likely_test_value is False
+    assert text[matched[0].span_start : matched[0].span_end] == key
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        _RUNWAY_PREFIX + "3fa9c1d7e2b84056a1c9e3d7f2b84051" * 2,  # 64 hex: dotenv shape
+        _RUNWAY_KEY[:-1],  # 127 hex
+        _RUNWAY_KEY + "a",  # 129 hex: over-width matches nothing
+        _RUNWAY_PREFIX + "3FA9C1D7E2B84056A1C9E3D7F2B84051" * 4,  # uppercase hex
+        "my_" + _RUNWAY_KEY,  # prefix glued to a longer identifier
+        _RUNWAY_PREFIX + "3fa9c1d7e2b84056a1c9e3d7f2b8405g" * 4,  # non-hex character
+    ],
+)
+def test_runway_api_key_true_negatives(text):
+    assert _runway(text) == []
+
+
+def test_runway_api_key_64_hex_key_is_not_matched():
+    assert _runway("RUNWAYML_API_SECRET=" + _RUNWAY_PREFIX + "a" * 64) == []
+
+
+@pytest.mark.parametrize("fill", ["0", "a", "f", "1"])
+def test_runway_api_key_known_test_values(fill):
+    matched = _runway("RUNWAYML_API_SECRET=" + _RUNWAY_PREFIX + fill * 128)
+    assert len(matched) == 1
+    assert matched[0].confidence == 0.15
+    assert matched[0].is_likely_test_value is True
+
+
+def test_runway_api_key_does_not_collide():
+    types = [f.type for f in scan("RUNWAYML_API_SECRET=" + _RUNWAY_KEY)]
+    assert types == ["runway_api_key"], types
