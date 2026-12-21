@@ -28163,3 +28163,162 @@ def test_runway_api_key_known_test_values(fill):
 def test_runway_api_key_does_not_collide():
     types = [f.type for f in scan("RUNWAYML_API_SECRET=" + _RUNWAY_KEY)]
     assert types == ["runway_api_key"], types
+
+
+# 2026-12-21 WEEKLY BATCH — brex_user_token, requesty_api_key, privy_app_secret,
+# privy_authorization_key, theauth_agent_token, checkly_api_key,
+# socket_api_token, datadog_personal_access_token, context7_api_key,
+# daytona_api_key
+# ═══════════════════════════════════════════════
+# Every key below is SYNTHETIC (base62 / hex / base64 of SHA-512 over a fixed
+# 'classifinder-synthetic-<tag>' seed), split so no contiguous key literal
+# sits in source. Each pattern's vendor source is cited on its regex.
+_B21_KEYS = {
+    "brex_user_token": "bx" + "t_" + "MxFsdZ32aPmIT0BOOj4o1D2Qab5I3D1SFKAj",
+    "requesty_api_key": "rqsty" + "-sk-" + "o1QnNdiCcO3Kww3My1PzbEpbLvdpQpj2SDb/DsIpm7onpi"
+    + "QlCc7Y4PeJLGlcGzMiE7oGwU1WcNRLK25CLpwfBD/LHTkjcLJJdEMrqaEWqef=",
+    "privy_app_secret": "privy" + "_app_secret_" + "0Rk7SVhRv8XCFAW3qMrsnOdxeWK6VWXjuERhOr9fsP70D5ms",
+    "privy_authorization_key": "wallet" + "-auth:" + "alGi34nLychdkIma5AbbWZHCFb5NlMEm6698gWKH"
+    + "WCsNMerQ4O+mNko++58Is222YffLjkgkGemGgL9Temhat5k/NKo4C0pp0U/AyWglo1B0EHqIbUIIyfcgH"
+    + "k7KrwVFF6qvq+7jy7l4C9CdtCvVxs4RbWL1L+Xi94aBNx8BHyBRPqFGXH537+sH",
+    "theauth_agent_token": "t" + "a_" + "GaHEr_91ui1w8cGmuXQGSmtdb1HZRuBqYRlgog1bvgA",
+    "checkly_api_key": "c" + "u_" + "5e9b5da0225310e70d43ad20b1eba451",
+    "socket_api_token": "sktsec" + "_" + "XlivHdDHLqSdTeuZQ4MihGP2dO7VpbL0rRfO5rLMVbgn" + "_api",
+    "datadog_personal_access_token": "dd" + "pat_" + "L5m8oIrSCbicYYM6DJJk34"
+    + "_OsFJZM2tLXmDmF7n5y9gJ63TDQHcbOJO84lj",
+    "context7_api_key": "ctx7" + "sk-" + "34e6ed45-e97f-4e4e-8e8b-8fbe2758b840",
+    "daytona_api_key": "dt" + "n_" + "fe0421fa31402d83190db0077648bed37a9db1d5ad76a48b02be260394d3b5bb",
+}
+_B21_META = {
+    # pattern_id: (provider, severity, min confidence bare)
+    "brex_user_token": ("brex", "critical", 0.95),
+    "requesty_api_key": ("requesty", "high", 0.95),
+    "privy_app_secret": ("privy", "critical", 0.95),
+    "privy_authorization_key": ("privy", "critical", 0.92),
+    "theauth_agent_token": ("theauth", "high", 0.88),
+    "checkly_api_key": ("checkly", "high", 0.88),
+    "socket_api_token": ("socket", "high", 0.95),
+    "datadog_personal_access_token": ("datadog", "critical", 0.95),
+    "context7_api_key": ("context7", "medium", 0.95),
+    "daytona_api_key": ("daytona", "high", 0.95),
+}
+_B21_CARRIERS = [
+    "{k}",
+    "API_KEY={k}",
+    'token: "{k}"',
+    'curl -H "Authorization: Bearer {k}" https://api.example.com/v1',
+]
+
+
+def _b21(text, pid, min_confidence=0.01):
+    return [f for f in scan(text, min_confidence=min_confidence) if f.type == pid]
+
+
+@pytest.mark.parametrize("pid", sorted(_B21_KEYS))
+@pytest.mark.parametrize("carrier", _B21_CARRIERS)
+def test_batch_2026_12_21_true_positives(pid, carrier):
+    key = _B21_KEYS[pid]
+    text = carrier.format(k=key)
+    provider, severity, floor = _B21_META[pid]
+    matched = _b21(text, pid)
+    assert len(matched) == 1, (pid, text)
+    f = matched[0]
+    assert f.confidence >= floor
+    assert f.provider == provider
+    assert f.severity == severity
+    assert f.is_likely_test_value is False
+    assert text[f.span_start : f.span_end] == key
+
+
+@pytest.mark.parametrize("pid", sorted(_B21_KEYS))
+def test_batch_2026_12_21_does_not_collide(pid):
+    """Each key yields exactly one finding — its own pattern — in a KEY= carrier."""
+    types = [f.type for f in scan("SERVICE_API_KEY=" + _B21_KEYS[pid], min_confidence=0.01)]
+    assert types == [pid], types
+
+
+@pytest.mark.parametrize(
+    "pid,value",
+    [
+        # Brex's own authentication-guide example token (published).
+        ("brex_user_token", "bx" + "t_" + "jBWQLZXtu1f4" + "sVT6UjaWPp7G" + "h9nVGjzEZgRX"),
+        ("brex_user_token", "bx" + "t_" + "x" * 36),
+        ("requesty_api_key", "rqsty" + "-sk-" + "x" * 107 + "="),
+        ("privy_app_secret", "privy" + "_app_secret_" + "YourPrivyAppSecretHere"),
+        ("privy_app_secret", "privy" + "_app_secret_" + "x" * 32),
+        ("privy_authorization_key", "wallet" + "-auth:" + "A" * 184),
+        ("checkly_api_key", "c" + "u_" + "0" * 32),
+        # socket-cli's intentionally public demo key.
+        ("socket_api_token", "sktsec" + "_t_--RAN5U4ivauy4w37" + "-6aoKyYPDt5ZbaT5JBVMqiwKo" + "_api"),
+        ("socket_api_token", "sktsec" + "_" + "x" * 44 + "_api"),
+        ("socket_api_token", "sktsec" + "_" + "0" * 44 + "_agent"),
+        ("datadog_personal_access_token", "dd" + "pat_" + "x" * 22 + "_" + "x" * 36),
+        ("context7_api_key", "ctx7" + "sk-" + "00000000-0000-0000-0000-000000000000"),
+        ("daytona_api_key", "dt" + "n_" + "0" * 64),
+    ],
+)
+def test_batch_2026_12_21_known_test_values(pid, value):
+    matched = _b21("SERVICE_TOKEN=" + value, pid)
+    assert len(matched) == 1, (pid, value)
+    assert matched[0].confidence == 0.15
+    assert matched[0].is_likely_test_value is True
+
+
+def test_theauth_agent_token_known_test_value():
+    value = "t" + "a_" + "x" * 42 + "A"
+    matched = _b21("THEAUTH_TOKEN=" + value, "theauth_agent_token")
+    assert len(matched) == 1
+    assert matched[0].confidence == 0.15
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        # 46-char snake_case identifiers with a legal final character: the
+        # regex shape matches, but entropy (< 4.2) sinks them below the
+        # default threshold.
+        "kv_cache_quantization_config_for_attention_blo = None",
+        "def ta_get_user_by_id_and_organization_with_cache0(self):",
+        "kv_head_dim_128_num_layers_32_num_kv_heads_8_g = 4",
+        # Glued to a longer identifier / wrong final char.
+        "self.attn_kv_cache_quantization_config_for_attention_blo",
+        "t" + "a_GaHEr_91ui1w8cGmuXQGSmtdb1HZRuBqYRlgog1bvgB",
+    ],
+)
+def test_theauth_agent_token_identifiers_not_reported(text):
+    assert _b21(text, "theauth_agent_token", min_confidence=0.5) == []
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "menu_" + "5e9b5da0225310e70d43ad20b1eba451",
+        "ecu_" + "5e9b5da0225310e70d43ad20b1eba451",
+        "cache-cu_" + "5e9b5da0225310e70d43ad20b1eba451",
+        "c" + "u_" + "5e9b5da0225310e70d43ad20b1eba451" + "_v2",
+        "c" + "u_" + "5e9b5da0225310e70d43ad20b1eba451" + "0",
+        "c" + "u_" + "5e9b5da0225310e70d43ad20b1eba45g",
+    ],
+)
+def test_checkly_api_key_identifiers_not_matched(text):
+    assert _b21(text, "checkly_api_key") == []
+
+
+@pytest.mark.parametrize(
+    "pid,text",
+    [
+        ("brex_user_token", "bx" + "t_" + "MxFsdZ32aPmIT0BOOj4o1D2Qab5I3D1SFKAj" + "Q"),
+        ("brex_user_token", "abc" + "bx" + "t_" + "MxFsdZ32aPmIT0BOOj4o1D2Qab5I3D1SFKAj"),
+        ("requesty_api_key", "s" + "k-" + "x1" * 53 + "Q="),
+        ("privy_app_secret", "privy" + "_app_secret_" + "Ab1" * 43),
+        ("privy_authorization_key", "wallet" + "-auth:" + "abc123"),
+        ("privy_authorization_key", "wallet" + "-auth:" + "Ab1" * 171),
+        ("socket_api_token", "sktsec" + "_" + "Ab1" * 15 + "_api"),
+        ("datadog_personal_access_token", "dd" + "pat_" + "Ab1" * 7 + "_" + "Ab1" * 12),
+        ("context7_api_key", "ctx7" + "sk-" + "*" * 22),
+        ("daytona_api_key", "dt" + "n_" + "test_only_not_real_key"),
+        ("daytona_api_key", "dt" + "n_" + "fe0421fa31402d83190db0077648bed37a9db1d5ad76a48b02be260394d3b5bbc"),
+    ],
+)
+def test_batch_2026_12_21_true_negatives(pid, text):
+    assert _b21(text, pid) == []

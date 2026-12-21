@@ -9367,6 +9367,151 @@ PATTERN_TEST_CASES: dict[str, dict] = {
         ],
         "min_confidence": 0.85,
     },
+    # ── 2026-12-21 weekly batch — SYNTHETIC values, split so no contiguous key
+    # literal sits in source. Sources cited on each pattern's regex.
+    # Source: https://developer.brex.com/guides/authentication.md
+    "brex_user_token": {
+        "positives": [
+            "BREX_API_TOKEN=bx" + "t_MxFsdZ32aPmIT0BOOj4o1D2Qab5I3D1SFKAj",
+            'Authorization: "Bearer bx' + 't_aIK9saog5aihVMnKB0srPGtXFzPHT6FwAIBT"',
+        ],
+        "negatives": [
+            "BREX_API_TOKEN=bx" + "t_MxFsdZ32aPmIT0BOOj4o1D2Qab5I3D1SFKA",  # 35
+            "BREX_API_TOKEN=bx" + "t_MxFsdZ32aPmIT0BOOj4o1D2Qab5I3D1SFKAjQ",  # 37
+            "my_bx" + "t_MxFsdZ32aPmIT0BOOj4o1D2Qab5I3D1SFKAj",
+        ],
+        "min_confidence": 0.90,
+    },
+    # Source: https://docs.requesty.ai/features/api-key-format.md
+    "requesty_api_key": {
+        "positives": [
+            "REQUESTY_API_KEY=rqsty" + "-sk-o1QnNdiCcO3Kww3My1PzbEpbLvdpQpj2SDb/DsIpm7onpiQlCc7Y4"
+            + "PeJLGlcGzMiE7oGwU1WcNRLK25CLpwfBD/LHTkjcLJJdEMrqaEWqef=",
+        ],
+        "negatives": [
+            # Legacy unprefixed form is deliberately not matched.
+            "REQUESTY_API_KEY=s" + "k-o1QnNdiCcO3Kww3My1PzbEpbLvdpQpj2SDb/DsIpm7onpiQlCc7Y4"
+            + "PeJLGlcGzMiE7oGwU1WcNRLK25CLpwfBD/LHTkjcLJJdEMrqaEWqef=",
+            # Missing '=' pad.
+            "REQUESTY_API_KEY=rqsty" + "-sk-o1QnNdiCcO3Kww3My1PzbEpbLvdpQpj2SDb/DsIpm7onpiQlCc7Y4"
+            + "PeJLGlcGzMiE7oGwU1WcNRLK25CLpwfBD/LHTkjcLJJdEMrqaEWqef",
+        ],
+        "min_confidence": 0.90,
+    },
+    # Source: https://docs.privy.io/security/implementation-guide/security-checklist
+    "privy_app_secret": {
+        "positives": [
+            "PRIVY_APP_SECRET=privy" + "_app_secret_0Rk7SVhRv8XCFAW3qMrsnOdxeWK6VWXjuERhOr9fsP70D5ms",
+            'appSecret: "privy' + '_app_secret_aqwGfgyK0A5W2Zav2tE3DuwdigsMmQf3"',
+        ],
+        "negatives": [
+            "PRIVY_APP_SECRET=privy" + "_app_secret_0Rk7SVhRv8XCFAW",  # 15 < floor
+            "PRIVY_APP_SECRET=privy" + "_app_secret_" + "Ab1" * 43,  # 129 > cap
+            "privy_app_secret_key = os.environ['PRIVY_APP_SECRET']",
+        ],
+        "min_confidence": 0.90,
+    },
+    # Source: https://docs.privy.io/security/implementation-guide/security-checklist
+    "privy_authorization_key": {
+        "positives": [
+            "PRIVY_AUTHORIZATION_KEY=wallet" + "-auth:alGi34nLychdkIma5AbbWZHCFb5NlMEm6698gWKHWCsN"
+            + "MerQ4O+mNko++58Is222YffLjkgkGemGgL9Temhat5k/NKo4C0pp0U/AyWglo1B0EHqIbUIIyfcgHk7Kr"
+            + "wVFF6qvq+7jy7l4C9CdtCvVxs4RbWL1L+Xi94aBNx8BHyBRPqFGXH537+sH",
+        ],
+        "negatives": [
+            "PRIVY_AUTHORIZATION_KEY=wallet" + "-auth:alGi34nLychdkIma5Abb",  # < 40 floor
+            "PRIVY_AUTHORIZATION_KEY=wallet" + "-auth:<your-authorization-private-key>",
+            "PRIVY_AUTHORIZATION_KEY=wallet" + "-api:alGi34nLychdkIma5AbbWZHCFb5NlMEm6698gWKHWCsN"
+            + "MerQ4O+mNko++58Is222YffLjkgkGemGgL9Temhat5k",  # legacy prefix not matched
+        ],
+        "min_confidence": 0.90,
+    },
+    # Source: https://docs.theauth.dev/agents
+    "theauth_agent_token": {
+        "positives": [
+            "THEAUTH_TOKEN=t" + "a_GaHEr_91ui1w8cGmuXQGSmtdb1HZRuBqYRlgog1bvgA",
+            'Authorization: "Bearer k' + 'v_wxqeGurbVLJuJ6qPd_N7j-r1CuKjSq5-wbQWpSD5M4w"',
+        ],
+        "negatives": [
+            # Final char outside [AEIMQUYcgkosw048] (not a 32-byte encoding).
+            "THEAUTH_TOKEN=t" + "a_GaHEr_91ui1w8cGmuXQGSmtdb1HZRuBqYRlgog1bvgB",
+            # 45 / 47 chars; prefix glued to a longer identifier.
+            "THEAUTH_TOKEN=t" + "a_GaHEr_91ui1w8cGmuXQGSmtdb1HZRuBqYRlgog1bvA",
+            "THEAUTH_TOKEN=t" + "a_GaHEr_91ui1w8cGmuXQGSmtdb1HZRuBqYRlgog1bvgAA",
+            "data_GaHEr_91ui1w8cGmuXQGSmtdb1HZRuBqYRlgog1bvgA",
+        ],
+        "min_confidence": 0.85,
+    },
+    # Source: https://github.com/checkly/checkly-cli/blob/main/packages/cli/src/services/error-reporting/scrub.ts
+    "checkly_api_key": {
+        "positives": [
+            "CHECKLY_API_KEY=c" + "u_5e9b5da0225310e70d43ad20b1eba451",
+            'checkly:\n  apiKey: "c' + 'u_0ba70ccf119d12f8eb20d22a95fcd3dc"',
+        ],
+        "negatives": [
+            "menu_5e9b5da0225310e70d43ad20b1eba451",
+            "ecu_5e9b5da0225310e70d43ad20b1eba451",
+            "my-cu_5e9b5da0225310e70d43ad20b1eba451",
+            "CHECKLY_API_KEY=c" + "u_5E9B5DA0225310E70D43AD20B1EBA451",  # uppercase hex
+            "CHECKLY_API_KEY=c" + "u_5e9b5da0225310e70d43ad20b1eba45",  # 31
+            "CHECKLY_API_KEY=c" + "u_5e9b5da0225310e70d43ad20b1eba451a",  # 33
+            "CHECKLY_API_KEY=s" + "v_5e9b5da0225310e70d43ad20b1eba451",  # service key
+        ],
+        "min_confidence": 0.85,
+    },
+    # Source: https://github.com/SocketDev/socket-patch/blob/main/crates/socket-patch-core/src/api/client.rs
+    "socket_api_token": {
+        "positives": [
+            "SOCKET_SECURITY_API_TOKEN=sktsec" + "_XlivHdDHLqSdTeuZQ4MihGP2dO7VpbL0rRfO5rLMVbgn_api",
+            "SOCKET_API_TOKEN=sktsec" + "_WOrEMYuP995HzjYUv78ayeJuWoBrznSs2YHZRC6qHIGI_agent",
+        ],
+        "negatives": [
+            "SOCKET_API_TOKEN=sktsec" + "_XlivHdDHLqSdTeuZQ4MihGP2dO7VpbL0rRfO5rLMVbgn",  # no suffix
+            "SOCKET_API_TOKEN=sktsec" + "_XlivHdDHLqSdTeuZQ4MihGP2dO7VpbL0rRfO5rLMVbg_api",  # 43
+            "SOCKET_API_TOKEN=sktsec" + "_XlivHdDHLqSdTeuZQ4MihGP2dO7VpbL0rRfO5rLMVbgn_key",
+        ],
+        "min_confidence": 0.90,
+    },
+    # Source: https://github.com/DataDog/cloudformation-template/blob/master/aws_quickstart/main_extended_workflow.yaml
+    "datadog_personal_access_token": {
+        "positives": [
+            "DD_APP_KEY=dd" + "pat_L5m8oIrSCbicYYM6DJJk34_OsFJZM2tLXmDmF7n5y9gJ63TDQHcbOJO84lj",
+            'app_key = "dd' + 'pat_L09KVEJQPanN9ee0QIHQps_bGJZ37ITQFX3mSmroqj9Ad6FCl3RJ0blikSg"',
+        ],
+        "negatives": [
+            "DD_APP_KEY=dd" + "pat_L5m8oIrSCbicYYM6DJJk3_OsFJZM2tLXmDmF7n5y9gJ63TDQHcbOJO84lj",  # 21
+            "DD_APP_KEY=dd" + "pat_L5m8oIrSCbicYYM6DJJk34OsFJZM2tLXmDmF7n5y9gJ63TDQHcbOJO84lj",  # no _
+            "DD_APP_KEY=dd" + "app_L5m8oIrSCbicYYM6DJJk34_OsFJZM2tLXm",  # ddapp_ key
+        ],
+        "min_confidence": 0.90,
+    },
+    # Source: https://github.com/upstash/context7/blob/master/packages/cli/src/utils/auth.ts
+    "context7_api_key": {
+        "positives": [
+            "CONTEXT7_API_KEY=ctx7" + "sk-34e6ed45-e97f-4e4e-8e8b-8fbe2758b840",
+            '"args": ["-y", "@upstash/context7-mcp", "--api-key", "ctx7' + 'sk-58dabb6b-0871-4452-84a9-964ae976d32e"]',
+        ],
+        "negatives": [
+            "CONTEXT7_API_KEY=ctx7" + "sk-**********************",  # display mask
+            "CONTEXT7_API_KEY=ctx7" + "sk-34E6ED45-E97F-4E4E-8E8B-8FBE2758B840",  # uppercase
+            "CONTEXT7_API_KEY=ctx7" + "sk-34e6ed45e97f4e4e8e8b8fbe2758b840",  # undashed
+        ],
+        "min_confidence": 0.90,
+    },
+    # Source: https://github.com/daytonaio/helm-charts/blob/main/scripts/aws-setup/test/repro.sh
+    "daytona_api_key": {
+        "positives": [
+            "DAYTONA_API_KEY=dt" + "n_fe0421fa31402d83190db0077648bed37a9db1d5ad76a48b02be260394d3b5bb",
+            'daytona = Daytona(DaytonaConfig(api_key="dt'
+            + 'n_271b19a064471c6c1050ac5a8b32f347d743daefa26f39f95890dbed42d8689e"))',
+        ],
+        "negatives": [
+            "DAYTONA_API_KEY=dt" + "n_test_only_not_real_key_for_ci",
+            "DAYTONA_API_KEY=dt" + "n_fe0421fa31402d83190db0077648bed37a9db1d5ad76a48b02be260394d3b5b",  # 63
+            "DAYTONA_API_KEY=dt" + "n_fe0421fa31402d83190db0077648bed37a9db1d5ad76a48b02be260394d3b5bbc",  # 65
+        ],
+        "min_confidence": 0.90,
+    },
 }
 
 # fmt: on
