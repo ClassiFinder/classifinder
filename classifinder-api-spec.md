@@ -13,7 +13,7 @@ All requests require an API key passed in the `X-API-Key` header.
 X-API-Key: ss_live_abc123def456...
 ```
 
-Key format: `ss_live_` prefix (production) or `ss_test_` prefix (sandbox, no billing). Keys are 48 characters total.
+Key format: `ss_live_` prefix (production) or `ss_test_` prefix (test). Keys are 48 characters total.
 
 ---
 
@@ -27,12 +27,7 @@ X-RateLimit-Remaining: 997
 X-RateLimit-Reset: 1711152000
 ```
 
-| Tier       | Requests/minute | Max payload size |
-|------------|----------------|------------------|
-| Free       | 60             | 256 KB           |
-| Starter    | 300            | 512 KB           |
-| Pro        | 1,000          | 1 MB             |
-| Enterprise | Custom         | 5 MB             |
+The hosted API at `api.classifinder.ai` allows 60 requests a minute per key and 256 KB per request. A self-hosted server sets its own limits with `CLASSIFINDER_RATE_LIMIT_PER_MINUTE` and `CLASSIFINDER_MAX_PAYLOAD_BYTES`.
 
 Exceeding the limit returns `429 Too Many Requests` with a `Retry-After` header.
 
@@ -57,7 +52,7 @@ Scan text for secrets and credentials. Returns structured findings without modif
 
 | Field            | Type     | Required | Default | Description |
 |------------------|----------|----------|---------|-------------|
-| `text`           | string   | yes      | —       | Text to scan. Max size per tier. |
+| `text`           | string   | yes      | —       | Text to scan. Max 256 KB by default. |
 | `types`          | string[] | no       | `["all"]` | Secret types to detect. Use `GET /v1/types` for the full list. |
 | `min_confidence` | float    | no       | `0.5`   | Minimum confidence threshold (0.0–1.0). Findings below this are excluded. |
 | `include_context`| boolean  | no       | `true`  | If true, include a short text snippet around each finding for human review. |
@@ -304,30 +299,16 @@ All errors follow the same structure:
 | Status | Code                    | When |
 |--------|-------------------------|------|
 | 400    | `invalid_request`       | Missing required fields, malformed JSON. |
-| 400    | `payload_too_large`     | Text exceeds tier size limit. |
+| 400    | `payload_too_large`     | Text exceeds the server's size limit. |
 | 401    | `invalid_api_key`       | Missing, malformed, or revoked API key. |
-| 403    | `tier_limit_exceeded`   | Feature not available on current tier. |
 | 429    | `rate_limit_exceeded`   | Too many requests. Includes `Retry-After`. |
 | 500    | `internal_error`        | Something went wrong. Contact support. |
 
 ---
 
-## Pricing Tiers (Draft)
+## Cost
 
-| Tier       | Monthly Price | Requests/month | Payload Limit | Features |
-|------------|--------------|----------------|---------------|----------|
-| Free       | $0           | 10,000         | 256 KB        | /scan, /redact, /types. Community support. |
-| Starter    | $19          | 200,000        | 512 KB        | Everything in Free. Email support. |
-| Pro        | $49          | 1,000,000      | 1 MB          | Everything in Starter. Priority support. Batch endpoint. |
-| Enterprise | Custom       | Unlimited      | 5 MB          | Everything in Pro. Custom patterns. SLA. Dedicated support. Self-hosted option. |
-
-Overage pricing (Starter and above): $0.001 per additional request.
-
-**Positioning vs competitors:**
-- GitGuardian free tier: 10,000 calls/month (same as ours, but their API is a secondary feature)
-- Nightfall free tier: 3 GB/month (harder to compare, but roughly similar for typical payloads)
-- GitHub Advanced Security: $19/active committer/month (completely different model, repo-only)
-- Our edge: Usage-based pricing that scales with agent/pipeline volume, not human headcount
+ClassiFinder is free and open source, with no paid version. The MIT-licensed server can be self-hosted, and the hosted API is free to use within the limits above.
 
 ---
 
