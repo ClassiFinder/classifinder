@@ -9,6 +9,10 @@ primary_region = 'sjc'
 [build]
   dockerfile = 'Dockerfile'
 
+[env]
+  # Landing-page demo route, POST /v1/demodemo. Off by default for self-hosters.
+  CLASSIFINDER_DEMO_ENABLED = 'true'
+
 [http_service]
   internal_port = 8000
   force_https = true

@@ -6,7 +6,8 @@ Accepts small payloads only, returns redacted text and finding count.
 Rate limited to 10 requests per IP per minute.
 
 This exists so the landing page demo doesn't need a hardcoded API key
-in its JavaScript source.
+in its JavaScript source. Only registered when CLASSIFINDER_DEMO_ENABLED is
+set, which the hosted API does in fly.toml; self-hosted servers return 404.
 """
 
 import time

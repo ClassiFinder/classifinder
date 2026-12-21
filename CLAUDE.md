@@ -57,7 +57,7 @@ CI (`.github/workflows/deploy.yml`) runs the test suite only. It does **not** ru
   - `health.py` — `GET /v1/health`
   - `feedback.py` — `POST /v1/feedback` (Turso persistence with stdout fallback; its own rate limit)
   - `keys.py` — `POST /v1/keys/create`, `POST /v1/keys/rotate` (hosted service only; needs Turso)
-  - `demo.py` — `POST /v1/demodemo` (for the landing-page demo)
+  - `demo.py` — `POST /v1/demodemo` (for the landing-page demo; only registered when `CLASSIFINDER_DEMO_ENABLED` is set, as in `fly.toml`)
 - `app/models/` — Pydantic v2 models: `requests.py` (`ScanRequest`, `RedactRequest`, `FeedbackRequest`, `KeyCreateRequest`), `responses.py`
 - `app/middleware/` — wired so requests pass Auth → Rate limit → Logging
   - `auth.py` — `X-API-Key` validation (env keys, then Turso). Exempt: `/v1/health`, `/docs`, the OpenAPI JSON, `/v1/keys/create`, `/v1/demodemo`, and `OPTIONS`.
