@@ -9512,6 +9512,21 @@ PATTERN_TEST_CASES: dict[str, dict] = {
         ],
         "min_confidence": 0.90,
     },
+    # ── 2026-12-22 — Mem0 API key ('m0-' + exactly 40 alphanumeric) ──
+    # SYNTHETIC keys, split so no contiguous key literal sits in source.
+    # Source: https://github.com/mem0ai/mem0/blob/main/examples/nemoclaw/install-mem0-plugin.sh
+    "mem0_api_key": {
+        "positives": [
+            "MEM0_API_KEY=m" + "0-ElGDHNfPv9VOofcXokh8jU7ZUt1U0gNJaaFJTIFA",
+            'client = MemoryClient(api_key="m' + '0-2o7mPJcca3QF5lD49LSgf53TbaCWeLylaflV7aX1")',
+        ],
+        "negatives": [
+            "MEM0_API_KEY=m" + "0-your-api-key",
+            "MEM0_API_KEY=m" + "0-ElGDHNfPv9VOofcXokh8jU7ZUt1U0gNJaaFJTIF",  # 39
+            "MEM0_API_KEY=m" + "0-ElGDHNfPv9VOofcXokh8jU7ZUt1U0gNJaaFJTIFAQ",  # 41
+        ],
+        "min_confidence": 0.85,
+    },
 }
 
 # fmt: on

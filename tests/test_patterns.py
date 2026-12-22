@@ -28322,3 +28322,94 @@ def test_checkly_api_key_identifiers_not_matched(text):
 )
 def test_batch_2026_12_21_true_negatives(pid, text):
     assert _b21(text, pid) == []
+
+
+# ═══════════════════════════════════════════════
+# MEM0 API KEY (2026-12-22)
+# ═══════════════════════════════════════════════
+# 'm0-' + exactly 40 mixed-case alphanumeric. Prefix per the vendor's own
+# installer script; the 40-character width is measured from observed keys, not
+# vendor-documented.
+# Keys below are SYNTHETIC, split so no contiguous key literal sits in source.
+# Source: https://github.com/mem0ai/mem0/blob/main/examples/nemoclaw/install-mem0-plugin.sh
+_MEM0_PREFIX = "m" + "0-"
+_MEM0_BODY = "ElGDHNfPv9VOofcXokh8jU7ZUt1U0gNJaaFJTIFA"
+_MEM0_KEY = _MEM0_PREFIX + _MEM0_BODY
+_MEM0_KEY2 = _MEM0_PREFIX + "2o7mPJcca3QF5lD49LSgf53TbaCWeLylaflV7aX1"
+
+
+def _mem0(text, min_confidence=0.01):
+    return [f for f in scan(text, min_confidence=min_confidence) if f.type == "mem0_api_key"]
+
+
+@pytest.mark.parametrize(
+    "text,key",
+    [
+        ("MEM0_API_KEY=" + _MEM0_KEY, _MEM0_KEY),
+        ('client = MemoryClient(api_key="' + _MEM0_KEY2 + '")', _MEM0_KEY2),
+        ('{"mem0": {"apiKey": "' + _MEM0_KEY + '"}}', _MEM0_KEY),
+        (_MEM0_KEY, _MEM0_KEY),  # bare: prefix + exact width + entropy
+    ],
+)
+def test_mem0_api_key_true_positives(text, key):
+    matched = _mem0(text)
+    assert len(matched) == 1
+    assert matched[0].confidence >= 0.85
+    assert matched[0].provider == "mem0"
+    assert matched[0].severity == "high"
+    assert matched[0].is_likely_test_value is False
+    assert text[matched[0].span_start : matched[0].span_end] == key
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "MEM0_API_KEY=" + _MEM0_PREFIX + "xxx",
+        "MEM0_API_KEY=" + _MEM0_PREFIX + "your-api-key",
+        _MEM0_KEY[:-1],  # 39
+        _MEM0_KEY + "Q",  # 41: over-width matches nothing
+        _MEM0_KEY + "-suffix",
+        _MEM0_KEY + "_suffix",
+        "arm" + _MEM0_KEY,  # prefix glued to a longer identifier
+        "cortex-" + _MEM0_KEY,
+        _MEM0_PREFIX.upper() + _MEM0_BODY,
+        _MEM0_PREFIX + _MEM0_BODY[:20] + "-" + _MEM0_BODY[21:],  # dash in the body
+    ],
+)
+def test_mem0_api_key_true_negatives(text):
+    assert _mem0(text) == []
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "da39a3ee5e6b4b0d3255bfef95601890afd80709",  # SHA-1: a milestone / build tag
+        "abcd1234" * 5,
+        "1234567890" * 4,
+    ],
+)
+def test_mem0_api_key_low_entropy_body_is_suppressed(body):
+    # Every context keyword nearby must still not lift it over the default cut.
+    text = "mem0 MEM0_API_KEY MemoryClient " + _MEM0_PREFIX + body + " api.mem0.ai app.mem0.ai"
+    assert _mem0(text, min_confidence=0.5) == []
+
+
+@pytest.mark.parametrize("fill", ["x", "X", "0", "a"])
+def test_mem0_api_key_known_test_values(fill):
+    matched = _mem0("MEM0_API_KEY=" + _MEM0_PREFIX + fill * 40)
+    assert len(matched) == 1
+    assert matched[0].confidence == 0.15
+    assert matched[0].is_likely_test_value is True
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "MEM0_API_KEY=" + _MEM0_KEY,  # vs generic_api_key_env
+        "Authorization: Token " + _MEM0_KEY,  # vs authorization_token_header
+        "Authorization: Bearer " + _MEM0_KEY,
+    ],
+)
+def test_mem0_api_key_wins_over_generic(text):
+    types = [f.type for f in scan(text)]
+    assert types == ["mem0_api_key"], types
