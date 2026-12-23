@@ -28322,3 +28322,68 @@ def test_checkly_api_key_identifiers_not_matched(text):
 )
 def test_batch_2026_12_21_true_negatives(pid, text):
     assert _b21(text, pid) == []
+
+
+# ═══════════════════════════════════════════════
+# VOYAGE AI API KEY (2026-12-23)
+# ═══════════════════════════════════════════════
+# 'pa-' + exactly 43 base64url. Prefix per the vendor SDK's tests; the width is
+# measured, not vendor-documented. Keys below are SYNTHETIC, split so no
+# contiguous key literal sits in source.
+# Source: https://github.com/voyage-ai/voyageai-python/blob/main/tests/test_unit.py
+_VOYAGE_PREFIX = "p" + "a-"
+_VOYAGE_BODY = "Qm7rT2vXk9LpZc4N" + "hB8sWf3JdY6gUa1E" + "o5Ii0MxCqRtbz"[:11]
+_VOYAGE_KEY = _VOYAGE_PREFIX + _VOYAGE_BODY
+_VOYAGE_KEY2 = _VOYAGE_PREFIX + "h_4Kd9-TqW2mZx7" + "VbN1sRe6YuP0aLc3" + "JfG8oHi5DwMk"
+
+
+def _voyage(text):
+    return [f for f in scan(text, min_confidence=0.01) if f.type == "voyage_api_key"]
+
+
+@pytest.mark.parametrize(
+    "text,key",
+    [
+        ("VOYAGE_API_KEY=" + _VOYAGE_KEY, _VOYAGE_KEY),
+        ('export VOYAGE_API_KEY="' + _VOYAGE_KEY2 + '"', _VOYAGE_KEY2),
+        ('vo = voyageai.Client(api_key="' + _VOYAGE_KEY + '")', _VOYAGE_KEY),
+        (_VOYAGE_KEY, _VOYAGE_KEY),  # bare: exact width and entropy are the anchor
+    ],
+)
+def test_voyage_api_key_true_positives(text, key):
+    matched = _voyage(text)
+    assert len(matched) == 1
+    assert matched[0].confidence >= 0.85
+    assert matched[0].provider == "voyage"
+    assert matched[0].severity == "high"
+    assert matched[0].is_likely_test_value is False
+    assert text[matched[0].span_start : matched[0].span_end] == key
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        _VOYAGE_KEY[:-1],  # 42-char body
+        _VOYAGE_KEY + "a",  # 44-char body: over-width matches nothing
+        _VOYAGE_KEY + "-suffix",
+        "s" + _VOYAGE_KEY,  # 'spa-': prefix glued to a longer word
+        "my-" + _VOYAGE_KEY,
+        _VOYAGE_PREFIX + _VOYAGE_BODY[:-1] + "+",  # non-base64url character
+    ],
+)
+def test_voyage_api_key_true_negatives(text):
+    assert _voyage(text) == []
+
+
+def test_voyage_api_key_low_entropy_slug_is_suppressed():
+    slug = _VOYAGE_PREFIX + "button-bar-bar-button-bar-bar-button-bar-ba"
+    assert len(slug) == 46
+    assert [f for f in scan(slug) if f.type == "voyage_api_key"] == []
+
+
+@pytest.mark.parametrize("fill", ["x", "X", "0"])
+def test_voyage_api_key_known_test_values(fill):
+    matched = _voyage("VOYAGE_API_KEY=" + _VOYAGE_PREFIX + fill * 43)
+    assert len(matched) == 1
+    assert matched[0].confidence == 0.15
+    assert matched[0].is_likely_test_value is True
