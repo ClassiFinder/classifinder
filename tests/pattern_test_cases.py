@@ -9512,6 +9512,22 @@ PATTERN_TEST_CASES: dict[str, dict] = {
         ],
         "min_confidence": 0.90,
     },
+    # ── 2026-12-23 — Voyage AI API key ('pa-' + exactly 43 base64url) ──
+    # SYNTHETIC keys, split so no contiguous key literal sits in source.
+    # Source: https://github.com/voyage-ai/voyageai-python/blob/main/tests/test_unit.py
+    "voyage_api_key": {
+        "positives": [
+            "VOYAGE_API_KEY=p" + "a-Zt5nQ8wLr2KdV7mXc0HjB4sFy9Ga3PeU6iTo1RbNhMk",
+            'voyageai.api_key = "p' + 'a-9cWm_E3xLq7-Tz2vKn8RdY5hUb0JgS4fAo6Pi1NsXtQ"',
+        ],
+        "negatives": [
+            # 42-char body, 44-char body, glued prefix.
+            "VOYAGE_API_KEY=p" + "a-Zt5nQ8wLr2KdV7mXc0HjB4sFy9Ga3PeU6iTo1RbNhM",
+            "VOYAGE_API_KEY=p" + "a-Zt5nQ8wLr2KdV7mXc0HjB4sFy9Ga3PeU6iTo1RbNhMkQ",
+            "VOYAGE_API_KEY=sp" + "a-Zt5nQ8wLr2KdV7mXc0HjB4sFy9Ga3PeU6iTo1RbNhMk",
+        ],
+        "min_confidence": 0.85,
+    },
 }
 
 # fmt: on
