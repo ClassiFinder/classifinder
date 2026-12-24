@@ -9512,6 +9512,25 @@ PATTERN_TEST_CASES: dict[str, dict] = {
         ],
         "min_confidence": 0.90,
     },
+    # ── 2026-12-24 — Steel API key ('ste-' + exactly 99 alphanumeric) ──
+    # SYNTHETIC keys, split so no contiguous key literal sits in source.
+    # Source: https://steel.dev/docs/account/api-keys
+    "steel_api_key": {
+        "positives": [
+            "STEEL_API_KEY=st" + "e-" + "4kQz9XmB2rTn7LpW5cHv8JdY1sFg6AeU3oNi" * 2
+            + "4kQz9XmB2rTn7LpW5cHv8JdY1sF",
+            "export STEEL_API_KEY=st" + "e-" + "Hn3VbQ8wZk1RtY6mPc4XsJd9LfG2aUe7oTi" * 2
+            + "Hn3VbQ8wZk1RtY6mPc4XsJd9LfG2a",
+        ],
+        "negatives": [
+            # placeholder, 98-character body, 100-character body, glued prefix.
+            "STEEL_API_KEY=st" + "e-...",
+            "STEEL_API_KEY=st" + "e-" + "4kQz9XmB2rTn7Lp" * 6 + "4kQz9XmB",
+            "STEEL_API_KEY=st" + "e-" + "4kQz9XmB2rTn7Lp" * 6 + "4kQz9XmB2r",
+            "STEEL_API_KEY=my_st" + "e-" + "4kQz9XmB2rTn7Lp" * 6 + "4kQz9XmB2",
+        ],
+        "min_confidence": 0.85,
+    },
 }
 
 # fmt: on
