@@ -28322,3 +28322,69 @@ def test_checkly_api_key_identifiers_not_matched(text):
 )
 def test_batch_2026_12_21_true_negatives(pid, text):
     assert _b21(text, pid) == []
+
+
+# ═══════════════════════════════════════════════
+# STEEL (STEEL.DEV) API KEY (2026-12-24)
+# ═══════════════════════════════════════════════
+# 'ste-' + exactly 99 alphanumeric. The prefix is vendor-stated; the body width
+# and base62 charset are measured, not vendor-documented.
+# Keys below are SYNTHETIC, split so no contiguous key literal sits in source.
+# Source: https://steel.dev/docs/account/api-keys
+_STEEL_PREFIX = "st" + "e-"
+_STEEL_BODY = "q7RmT2vXk9LpZc4NhB8sWf3JdY6gUa1Eo5Ii0MxCqHnVt2AbDeSrPwKyLzOj4G"
+_STEEL_KEY = _STEEL_PREFIX + (_STEEL_BODY * 2)[:99]
+_STEEL_KEY2 = _STEEL_PREFIX + (_STEEL_BODY[::-1] * 2)[:99]
+
+
+def _steel(text):
+    return [f for f in scan(text, min_confidence=0.01) if f.type == "steel_api_key"]
+
+
+@pytest.mark.parametrize(
+    "text,key",
+    [
+        ("STEEL_API_KEY=" + _STEEL_KEY, _STEEL_KEY),
+        ('export STEEL_API_KEY="' + _STEEL_KEY2 + '"', _STEEL_KEY2),
+        ("new Steel({ steelAPIKey: '" + _STEEL_KEY + "' })", _STEEL_KEY),
+        (_STEEL_KEY, _STEEL_KEY),  # bare: prefix plus exact width is the anchor
+    ],
+)
+def test_steel_api_key_true_positives(text, key):
+    matched = _steel(text)
+    assert len(matched) == 1
+    assert matched[0].confidence >= 0.85
+    assert matched[0].provider == "steel"
+    assert matched[0].severity == "high"
+    assert matched[0].is_likely_test_value is False
+    assert text[matched[0].span_start : matched[0].span_end] == key
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        _STEEL_KEY[:-1],  # 98-character body
+        _STEEL_KEY + "a",  # 100-character body: over-width matches nothing
+        "STEEL_API_KEY=" + _STEEL_PREFIX + "...",  # vendor placeholder
+        "my_" + _STEEL_KEY,  # prefix glued to a longer identifier
+        "slug-" + _STEEL_KEY,  # prefix glued after a hyphen
+        _STEEL_KEY + "-suffix",  # trailing hyphenated text
+        _STEEL_PREFIX + "ab-cd" + _STEEL_KEY[9:],  # hyphen inside the body
+        "ST" + "E-" + _STEEL_KEY[4:],  # uppercase prefix
+    ],
+)
+def test_steel_api_key_true_negatives(text):
+    assert _steel(text) == []
+
+
+@pytest.mark.parametrize("fill", ["0", "a", "x", "X"])
+def test_steel_api_key_known_test_values(fill):
+    matched = _steel("STEEL_API_KEY=" + _STEEL_PREFIX + fill * 99)
+    assert len(matched) == 1
+    assert matched[0].confidence == 0.15
+    assert matched[0].is_likely_test_value is True
+
+
+def test_steel_api_key_wins_over_generic_env():
+    types = [f.type for f in scan("STEEL_API_KEY=" + _STEEL_KEY)]
+    assert types == ["steel_api_key"], types
