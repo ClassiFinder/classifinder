@@ -28322,3 +28322,115 @@ def test_checkly_api_key_identifiers_not_matched(text):
 )
 def test_batch_2026_12_21_true_negatives(pid, text):
     assert _b21(text, pid) == []
+
+
+# ═══════════════════════════════════════════════
+# ORY TALOS API KEY (2026-12-25)
+# ═══════════════════════════════════════════════
+# '<prefix>_v1_' + 64 base58 identifier + '_' + 42-44 base58 checksum, where
+# the operator picks the 1-16 character prefix (vendor default 'ory_ak').
+# Keys below are SYNTHETIC (base58 of a '<epoch>:<uuid>' and of a SHA-256
+# digest over a fixed seed), split so no contiguous key literal sits in source.
+# Source: https://www.ory.com/docs/talos/reference/token-format
+_TALOS_ID = "Qixc7NLprefU41JHqTftMffy" + "mpwBukcFE5BVQ6w8McpmfPfhurncW73eCwQADgYL"
+_TALOS_SUM = "2HrhbzgxJunQrDwa8hJP5q" + "FTz4Q6DwyTCMpBL4h8pQ92"
+_TALOS_ID2 = "Qixc7NLprefU49sbPMcrVFkP" + "PsgD5BMFzHFJUSBafRdwNJsKLoNVuoWRtP4rfdZ9"
+_TALOS_SUM2 = "8aBncdZM88E8NU4UgZ6Vz2" + "2UWdCQ5oJbHH6mBefJ5AXW"
+
+
+def _talos_key(prefix, identifier=_TALOS_ID, checksum=_TALOS_SUM):
+    return prefix + "_v" + "1_" + identifier + "_" + checksum
+
+
+def _talos(text):
+    return [f for f in scan(text, min_confidence=0.01) if f.type == "ory_talos_api_key"]
+
+
+@pytest.mark.parametrize(
+    "template,key",
+    [
+        ("TALOS_API_KEY={}", _talos_key("ory_ak")),  # vendor default prefix
+        ('export ORY_TALOS_KEY="{}"', _talos_key("prod", _TALOS_ID2, _TALOS_SUM2)),
+        ("Authorization: Bearer {}", _talos_key("acme_ci_v2")),  # underscores in prefix
+        ('{{"credential": "{}"}}', _talos_key("a")),  # 1-char prefix
+        ("{}", _talos_key("sixteen_char_pfx")),  # 16-char prefix, bare
+        ("{}", _talos_key("ory_ak", checksum=_TALOS_SUM[:-1])),  # 43-char checksum
+        ("{}", _talos_key("ory_ak", checksum=_TALOS_SUM[:-2])),  # 42-char checksum
+        ("{}", _talos_key("test")),  # 'test' prefix must not sink a real key
+    ],
+)
+def test_ory_talos_api_key_true_positives(template, key):
+    text = template.format(key)
+    matched = _talos(text)
+    assert len(matched) == 1
+    assert matched[0].confidence >= 0.90
+    assert matched[0].provider == "ory"
+    assert matched[0].severity == "high"
+    assert matched[0].is_likely_test_value is False
+    assert text[matched[0].span_start : matched[0].span_end] == key
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        _talos_key("seventeen_chars_x"),  # 17-char prefix
+        _talos_key(""),  # no prefix
+        _talos_key("ory_ak", identifier=_TALOS_ID[:-1]),  # 63-char identifier
+        _talos_key("ory_ak", identifier=_TALOS_ID + "a"),  # 65-char identifier
+        _talos_key("ory_ak", checksum=_TALOS_SUM[:-3]),  # 41-char checksum
+        _talos_key("ory_ak", checksum=_TALOS_SUM + "a"),  # 45-char checksum
+        _talos_key("ory_ak", identifier="0" + _TALOS_ID[1:]),  # '0' is not base58
+        _talos_key("ory_ak", checksum="l" + _TALOS_SUM[1:]),  # 'l' is not base58
+        _talos_key("ory_ak").replace("_v1_", "_v2_"),  # other format version
+        "ory_ak_v1_" + _TALOS_ID,  # no checksum segment
+        "mc_v1_" + "AgEIb3J5X3RhbG9zAhBzeW50aGV0aWM" * 4,  # derived macaroon shape
+    ],
+)
+def test_ory_talos_api_key_true_negatives(text):
+    assert _talos(text) == []
+
+
+@pytest.mark.parametrize("prefix", ["ory_ak", "prod", "dev", "test"])
+@pytest.mark.parametrize("fill", ["x", "X", "1", "A"])
+def test_ory_talos_api_key_known_test_values(prefix, fill):
+    matched = _talos("TALOS_API_KEY=" + _talos_key(prefix, fill * 64, fill * 44))
+    assert len(matched) == 1
+    assert matched[0].confidence == 0.15
+    assert matched[0].is_likely_test_value is True
+
+
+def test_ory_talos_api_key_vendor_documentation_example():
+    example = _talos_key(
+        "prod",
+        "QixobFgVufjZNuoYXKtn78NAqFVroyN5" + "18nRaK3WD3nxTNufzwJq9sjdrDMrcyP2",
+        "3wyBJBd2KxqXK117oqGWZz" + "JU85Nv7C9vKWj9nVSqbEby",
+    )
+    matched = _talos("TALOS_API_KEY=" + example)
+    assert len(matched) == 1
+    assert matched[0].confidence == 0.15
+    assert matched[0].is_likely_test_value is True
+
+
+def test_ory_talos_api_key_wins_over_generic():
+    types = [f.type for f in scan("TALOS_API_KEY=" + _talos_key("ory_ak"))]
+    assert types == ["ory_talos_api_key"], types
+
+
+@pytest.mark.parametrize(
+    "text,expected",
+    [
+        # Other vendors' '<label>_v1_' keys stay with their own patterns.
+        (
+            "WANDB_API_KEY=" + "wandb_v" + "1_" + (_TALOS_ID + _TALOS_SUM)[:77],
+            "weights_and_biases_v1_key",
+        ),
+        ("TOGETHER_API_KEY=" + "tgp_v" + "1_" + _TALOS_SUM[:43], None),
+        ("DIGITALOCEAN_TOKEN=" + "dop_v" + "1_" + "3fa9c1d7e2b84056" * 4, None),
+    ],
+)
+def test_ory_talos_api_key_does_not_collide(text, expected):
+    types = [f.type for f in scan(text)]
+    assert "ory_talos_api_key" not in types
+    assert types, "the vendor's own pattern should still fire"
+    if expected:
+        assert types == [expected], types
