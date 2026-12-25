@@ -9512,6 +9512,31 @@ PATTERN_TEST_CASES: dict[str, dict] = {
         ],
         "min_confidence": 0.90,
     },
+    # ── 2026-12-25 — Ory Talos API key ('<prefix>_v1_' + 64 base58 + '_' + 42-44 base58) ──
+    # SYNTHETIC keys, split so no contiguous key literal sits in source.
+    # Source: https://www.ory.com/docs/talos/reference/token-format
+    "ory_talos_api_key": {
+        "positives": [
+            "TALOS_API_KEY=ory_ak_v" + "1_"
+            + "Qixc7NLprefU41JHqTftMffympwBukcFE5BVQ6w8McpmfPfhurncW73eCwQADgYL"
+            + "_" + "2HrhbzgxJunQrDwa8hJP5qFTz4Q6DwyTCMpBL4h8pQ92",
+            "Authorization: Bearer prod_v" + "1_"
+            + "Qixc7NLprefU49sbPMcrVFkPPsgD5BMFzHFJUSBafRdwNJsKLoNVuoWRtP4rfdZ9"
+            + "_" + "8aBncdZM88E8NU4UgZ6Vz22UWdCQ5oJbHH6mBefJ5AXW",
+        ],
+        "negatives": [
+            # 17-char prefix, missing checksum, 45-char checksum.
+            "TALOS_API_KEY=seventeen_chars_x_v" + "1_"
+            + "Qixc7NLprefU41JHqTftMffympwBukcFE5BVQ6w8McpmfPfhurncW73eCwQADgYL"
+            + "_" + "2HrhbzgxJunQrDwa8hJP5qFTz4Q6DwyTCMpBL4h8pQ92",
+            "TALOS_API_KEY=ory_ak_v" + "1_"
+            + "Qixc7NLprefU41JHqTftMffympwBukcFE5BVQ6w8McpmfPfhurncW73eCwQADgYL",
+            "TALOS_API_KEY=ory_ak_v" + "1_"
+            + "Qixc7NLprefU41JHqTftMffympwBukcFE5BVQ6w8McpmfPfhurncW73eCwQADgYL"
+            + "_" + "2HrhbzgxJunQrDwa8hJP5qFTz4Q6DwyTCMpBL4h8pQ92a",
+        ],
+        "min_confidence": 0.90,
+    },
 }
 
 # fmt: on
