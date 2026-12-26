@@ -9512,6 +9512,27 @@ PATTERN_TEST_CASES: dict[str, dict] = {
         ],
         "min_confidence": 0.90,
     },
+    # ── 2026-12-26 — ZenML service account API key ('ZENKEY_' + 160 base64) ──
+    # SYNTHETIC keys, split so no contiguous key literal sits in source.
+    # Source: https://github.com/zenml-io/zenml/blob/f5c887998de2b426c875f6d47d70e18a084c76b4/src/zenml/models/v2/core/api_key.py
+    "zenml_api_key": {
+        "positives": [
+            "ZENML_STORE_API_KEY=ZEN" + "KEY_eyJpZCI6IjkzMzdlMDdjLTY4MGItNDFmYS1hYzJjLTRiNzUyZmM0ZjcyMSIsImt"
+            + "leSI6IjBlNzc2NjNlMGM0YWMzMDA3ZmY3NzYzYTVjMDY4MjA0NDI4YzZmMWU4NzU4ODNkMTFmNDZkYTE4NmRiMzMyMGEifQ==",
+            '{"api_key": "ZEN' + "KEY_eyJpZCI6ImQ1MmU2MWQwLWIxZTMtNDc0My04MDUyLWVmODVmMTZmYzRjZSIsImt"
+            + "leSI6Ijc4ZWYzMWM5ZTExYmJmZWFkODViMGFmZDAyM2UwMTAzZjE3OGYwYjViYmMwZmQ5NmJhMjI1NTYyMTE2YWU5YjMifQ==" + '"}',
+        ],
+        "negatives": [
+            # Padding missing, one character short, ZenML Pro prefix.
+            "ZENML_STORE_API_KEY=ZEN" + "KEY_eyJpZCI6IjkzMzdlMDdjLTY4MGItNDFmYS1hYzJjLTRiNzUyZmM0ZjcyMSIsImt"
+            + "leSI6IjBlNzc2NjNlMGM0YWMzMDA3ZmY3NzYzYTVjMDY4MjA0NDI4YzZmMWU4NzU4ODNkMTFmNDZkYTE4NmRiMzMyMGEifQ",
+            "ZENML_STORE_API_KEY=ZEN" + "KEY_eyJpZCI6IjkzMzdlMDdjLTY4MGItNDFmYS1hYzJjLTRiNzUyZmM0ZjcyMSIsImt"
+            + "leSI6IjBlNzc2NjNlMGM0YWMzMDA3ZY3NzYzYTVjMDY4MjA0NDI4YzZmMWU4NzU4ODNkMTFmNDZkYTE4NmRiMzMyMGEifQ==",
+            "ZENML_STORE_API_KEY=ZENPRO" + "KEY_eyJpZCI6IjkzMzdlMDdjLTY4MGItNDFmYS1hYzJjLTRiNzUyZmM0ZjcyMSIsImt"
+            + "leSI6IjBlNzc2NjNlMGM0YWMzMDA3ZmY3NzYzYTVjMDY4MjA0NDI4YzZmMWU4NzU4ODNkMTFmNDZkYTE4NmRiMzMyMGEifQ==",
+        ],
+        "min_confidence": 0.95,
+    },
 }
 
 # fmt: on

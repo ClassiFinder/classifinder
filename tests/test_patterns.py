@@ -28322,3 +28322,106 @@ def test_checkly_api_key_identifiers_not_matched(text):
 )
 def test_batch_2026_12_21_true_negatives(pid, text):
     assert _b21(text, pid) == []
+
+
+# ═══════════════════════════════════════════════
+# ZENML SERVICE ACCOUNT API KEY (2026-12-26)
+# ═══════════════════════════════════════════════
+# 'ZENKEY_' + standard base64 of the compact JSON {"id":"<uuid>","key":"<64 hex>"}:
+# always 160 base64 characters with a constant head and tail. Keys below are
+# SYNTHETIC, built at runtime from fixed values the way the vendor's encode() does.
+# Source: https://github.com/zenml-io/zenml/blob/f5c887998de2b426c875f6d47d70e18a084c76b4/src/zenml/models/v2/core/api_key.py
+_ZENML_UUID = "9337e07c-680b-41fa-ac2c-4b752fc4f721"
+_ZENML_HEX = "0e77663e0c4ac3007ff7763a5c068204428c6f1e875883d11f46da186db3320a"
+_ZENML_UUID2 = "d52e61d0-b1e3-4743-8052-ef85f16fc4ce"
+_ZENML_HEX2 = "78ef31c9e11bbfead85b0afd023e0103f178f0b5bbc0fd96ba225562116ae9b3"
+
+
+def _zenml_key(key_id=_ZENML_UUID, secret=_ZENML_HEX):
+    payload = '{"id":"' + key_id + '","key":"' + secret + '"}'
+    return "ZEN" + "KEY_" + _wk_b64.b64encode(payload.encode()).decode()
+
+
+def _zenml(text):
+    return [f for f in scan(text, min_confidence=0.01) if f.type == "zenml_api_key"]
+
+
+@pytest.mark.parametrize(
+    "template",
+    [
+        "{}",
+        "ZENML_STORE_API_KEY={}",
+        'export ZENML_STORE_API_KEY="{}"',
+        '{{"api_key": "{}"}}',
+        "zenml-api-key: {}\n",
+        "The key is {}.",
+    ],
+)
+@pytest.mark.parametrize(
+    "key", [_zenml_key(), _zenml_key(_ZENML_UUID2, _ZENML_HEX2)], ids=["key1", "key2"]
+)
+def test_zenml_api_key_true_positives(template, key):
+    assert len(key) == 167
+    text = template.format(key)
+    matched = _zenml(text)
+    assert len(matched) == 1
+    assert matched[0].confidence >= 0.95
+    assert matched[0].provider == "zenml"
+    assert matched[0].severity == "high"
+    assert matched[0].is_likely_test_value is False
+    # The whole key is covered, including the '==' padding.
+    assert text[matched[0].span_start : matched[0].span_end] == key
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "ZEN" + "KEY_",  # prefix alone
+        "ZEN" + "KEY_" + "your-api-key",  # placeholder
+        _zenml_key()[:-2],  # padding missing
+        _zenml_key() + "=",  # over-padded
+        _zenml_key() + "A",  # trailing base64 character
+        _zenml_key()[:60] + _zenml_key()[61:],  # one character short
+        _zenml_key()[:60] + "A" + _zenml_key()[60:],  # one character long
+        _zenml_key(secret=_ZENML_HEX[:-2]),  # 62-hex secret
+        _zenml_key().replace("eyJpZCI6I", "eyJraWQiO"),  # different JSON head
+        _zenml_key().replace("ZENKEY_", "zenkey_"),  # wrong case
+        _zenml_key().replace("ZENKEY_", "ZENPROKEY_"),  # Pro keys: separate format
+        "MY" + _zenml_key(),  # prefix inside a longer word
+        _zenml_key().replace("ZENKEY_", ""),  # payload without the prefix
+    ],
+)
+def test_zenml_api_key_true_negatives(text):
+    assert _zenml(text) == []
+
+
+@pytest.mark.parametrize("fill", ["0", "1", "a", "f"])
+def test_zenml_api_key_known_test_values_filler_payload(fill):
+    nil_uuid = "00000000-0000-0000-0000-000000000000"
+    matched = _zenml("ZENML_STORE_API_KEY=" + _zenml_key(nil_uuid, fill * 64))
+    assert len(matched) == 1
+    assert matched[0].confidence == 0.15
+    assert matched[0].is_likely_test_value is True
+
+
+@pytest.mark.parametrize("fill", ["x", "X", "A", "0"])
+def test_zenml_api_key_known_test_values_masked_body(fill):
+    matched = _zenml("ZEN" + "KEY_" + "eyJpZCI6I" + fill * 147 + "fQ==")
+    assert len(matched) == 1
+    assert matched[0].confidence == 0.15
+    assert matched[0].is_likely_test_value is True
+
+
+def test_zenml_api_key_wins_over_generic():
+    text = "ZENML_STORE_API_KEY=" + _zenml_key()
+    # The generic env pattern does match this text on its own...
+    assert [f.type for f in scan(text, types=["generic_api_key_env"])] == ["generic_api_key_env"]
+    # ...but the specific pattern is the only finding after dedup.
+    assert [f.type for f in scan(text)] == ["zenml_api_key"]
+
+
+def test_zenml_api_key_found_inside_base64_encoded_secret():
+    encoded = _wk_b64.b64encode(_zenml_key().encode()).decode()
+    found = [f for f in scan("  api-key: " + encoded) if f.type == "zenml_api_key"]
+    assert len(found) == 1
+    assert found[0].encoding == "base64"
