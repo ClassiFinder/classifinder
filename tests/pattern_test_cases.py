@@ -9512,6 +9512,27 @@ PATTERN_TEST_CASES: dict[str, dict] = {
         ],
         "min_confidence": 0.90,
     },
+    # ── 2026-12-27 — InfluxDB 3 API token ('apiv3_' + 86 base64url) ──
+    # SYNTHETIC tokens, split so no contiguous token literal sits in source.
+    # Source: https://github.com/influxdata/influxdb/blob/185688a5a813016c0d26ec10abbad2ca770670ed/influxdb3_catalog/src/catalog.rs#L319-L328
+    "influxdb3_api_token": {
+        "positives": [
+            "INFLUXDB3_AUTH_TOKEN=api" + "v3_-9ay-axwK8wVfcjoEu7k-FjXudD29xz5b1WKtIqQIO"
+            + "PaB94fvPOxEc7weZQOBhVe0QmbHoiTWNjHo5DRQjo2OQ",
+            '{"token": "api' + "v3_E6yRyBCmmkcjqS5pyJl5QFmuxOT8vxQYzGE6qaDSQD"
+            + 'xO-oCnn2z-5zN1OE8NrmNmLuqs_KqtYzrSfYad5sEvig"}',
+        ],
+        "negatives": [
+            # One short, one long, and a final character 64 bytes cannot produce.
+            "INFLUXDB3_AUTH_TOKEN=api" + "v3_9ay-axwK8wVfcjoEu7k-FjXudD29xz5b1WKtIqQIO"
+            + "PaB94fvPOxEc7weZQOBhVe0QmbHoiTWNjHo5DRQjo2OQ",
+            "INFLUXDB3_AUTH_TOKEN=api" + "v3_A-9ay-axwK8wVfcjoEu7k-FjXudD29xz5b1WKtIqQIO"
+            + "PaB94fvPOxEc7weZQOBhVe0QmbHoiTWNjHo5DRQjo2OQ",
+            "INFLUXDB3_AUTH_TOKEN=api" + "v3_-9ay-axwK8wVfcjoEu7k-FjXudD29xz5b1WKtIqQIO"
+            + "PaB94fvPOxEc7weZQOBhVe0QmbHoiTWNjHo5DRQjo2OR",
+        ],
+        "min_confidence": 0.95,
+    },
 }
 
 # fmt: on

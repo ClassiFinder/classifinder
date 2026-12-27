@@ -28322,3 +28322,105 @@ def test_checkly_api_key_identifiers_not_matched(text):
 )
 def test_batch_2026_12_21_true_negatives(pid, text):
     assert _b21(text, pid) == []
+
+
+# ═══════════════════════════════════════════════
+# INFLUXDB 3 API TOKEN (2026-12-27)
+# ═══════════════════════════════════════════════
+# 'apiv3_' + unpadded base64url of 64 random bytes: always 86 characters, the
+# last of which is A, Q, g or w (it carries only two significant bits). Tokens
+# below are SYNTHETIC, encoded at runtime from fixed bytes as the vendor does.
+# Source: https://github.com/influxdata/influxdb/blob/185688a5a813016c0d26ec10abbad2ca770670ed/influxdb3_catalog/src/catalog.rs#L319-L328
+def _influx3_token(seed, size=64):
+    raw = b"".join(_wk_hashlib.sha256(f"{seed}-{i}".encode()).digest() for i in range(3))
+    return "api" + "v3_" + _wk_b64url(raw[:size])
+
+
+_INFLUX3 = _influx3_token("influx-a")
+
+
+def _influx3(text):
+    return [f for f in scan(text, min_confidence=0.01) if f.type == "influxdb3_api_token"]
+
+
+@pytest.mark.parametrize(
+    "template",
+    [
+        "{}",
+        "INFLUXDB3_AUTH_TOKEN={}",
+        'export INFLUXDB3_AUTH_TOKEN="{}"',
+        "Authorization: Bearer {}",
+        "Authorization: Token {}",
+        "influxdb3 query --database db --token {} 'SELECT 1'",
+        '{{"token": "{}"}}',
+        "The token is {}.",
+    ],
+)
+@pytest.mark.parametrize("seed", ["influx-a", "influx-b", "influx-c"])
+def test_influxdb3_api_token_true_positives(template, seed):
+    token = _influx3_token(seed)
+    assert len(token) == 92
+    text = template.format(token)
+    matched = _influx3(text)
+    assert len(matched) == 1
+    assert matched[0].confidence >= 0.95
+    assert matched[0].provider == "influxdata"
+    assert matched[0].severity == "high"
+    assert matched[0].is_likely_test_value is False
+    assert text[matched[0].span_start : matched[0].span_end] == token
+
+
+@pytest.mark.parametrize("last", ["A", "Q", "g", "w"])
+def test_influxdb3_api_token_every_legal_final_character(last):
+    assert len(_influx3(_INFLUX3[:-1] + last)) == 1
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "api" + "v3_",  # prefix alone
+        "api" + "v3_" + "YOUR_ADMIN_TOKEN",  # placeholder
+        _INFLUX3[:20] + _INFLUX3[21:],  # one character short
+        _INFLUX3[:20] + "A" + _INFLUX3[20:],  # one character long
+        _INFLUX3 + "A",  # glued to more base64url
+        _INFLUX3 + "-old",
+        _INFLUX3[:-1] + "B",  # impossible final character
+        _INFLUX3[:20] + "+" + _INFLUX3[21:],  # standard base64 alphabet
+        _influx3_token("influx-a", 63),  # 63 and 65 random bytes
+        _influx3_token("influx-a", 65),
+        _INFLUX3.replace("apiv3_", "APIV3_"),  # wrong case
+        _INFLUX3.replace("apiv3_", "apiv2_"),  # other version
+        "my" + _INFLUX3,  # prefix inside a longer word
+        "my_" + _INFLUX3,
+        _INFLUX3.replace("apiv3_", ""),  # body without the prefix
+        # Identifiers that share the prefix.
+        "api" + "v3_configure_regenerate_admin_token()",
+    ],
+)
+def test_influxdb3_api_token_true_negatives(text):
+    assert _influx3(text) == []
+
+
+@pytest.mark.parametrize("fill", ["x", "X", "0", "A", "a"])
+@pytest.mark.parametrize("last", ["A", "Q", "g", "w"])
+def test_influxdb3_api_token_known_test_values(fill, last):
+    matched = _influx3("INFLUXDB3_AUTH_TOKEN=" + "api" + "v3_" + fill * 85 + last)
+    assert len(matched) == 1
+    assert matched[0].confidence == 0.15
+    assert matched[0].is_likely_test_value is True
+
+
+@pytest.mark.parametrize(
+    "prefix,generic",
+    [
+        ("Authorization: Bearer ", "bearer_token"),
+        ("INFLUXDB3_API_KEY=", "generic_api_key_env"),
+    ],
+)
+@pytest.mark.parametrize("seed", ["influx-a", "influx-b", "influx-c"])
+def test_influxdb3_api_token_wins_over_generic(prefix, generic, seed):
+    text = prefix + _influx3_token(seed)
+    # The generic pattern does match this text on its own...
+    assert [f.type for f in scan(text, types=[generic])] == [generic]
+    # ...but the specific pattern is the only finding after dedup.
+    assert [f.type for f in scan(text)] == ["influxdb3_api_token"]
