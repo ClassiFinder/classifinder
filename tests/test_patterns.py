@@ -28322,3 +28322,109 @@ def test_checkly_api_key_identifiers_not_matched(text):
 )
 def test_batch_2026_12_21_true_negatives(pid, text):
     assert _b21(text, pid) == []
+
+
+# ═══════════════════════════════════════════════
+# LANGWATCH API KEY (2026-12-28)
+# ═══════════════════════════════════════════════
+# 'sk-lw-' (API key) or 'ik-lw-' (ingestion key) + 16-character lookup id + '_'
+# + 48-character secret, both alphanumeric. Keys below are SYNTHETIC, derived at
+# runtime from fixed seeds with the vendor's alphabet and byte mapping.
+# Source: https://github.com/langwatch/langwatch/blob/186531d581e4899775ae48d85e12c4b4102bb381/modules/api-key/process/src/services/api-key-token.service.ts
+_LW_ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+
+
+def _langwatch_key(seed, prefix="sk", id_len=16, secret_len=48):
+    raw = _wk_hashlib.sha512(seed.encode()).digest() + _wk_hashlib.sha512(seed[::-1].encode()).digest()
+    chars = "".join(_LW_ALPHABET[b % 62] for b in raw)
+    return f"{prefix}-" + "lw-" + chars[:id_len] + "_" + chars[id_len : id_len + secret_len]
+
+
+_LANGWATCH = _langwatch_key("langwatch-a")
+
+
+def _langwatch(text):
+    return [f for f in scan(text, min_confidence=0.01) if f.type == "langwatch_api_key"]
+
+
+@pytest.mark.parametrize(
+    "template",
+    [
+        "{}",
+        "LANGWATCH_API_KEY={}",
+        'export LANGWATCH_API_KEY="{}"',
+        "Authorization: Bearer {}",
+        "X-Auth-Token: {}",
+        'langwatch.setup(api_key="{}")',
+        "claude mcp add langwatch --env LANGWATCH_API_KEY={} -- npx -y @langwatch/mcp-server",
+        '{{"apiKey": "{}"}}',
+        "The key is {}.",
+    ],
+)
+@pytest.mark.parametrize("prefix", ["sk", "ik"])
+@pytest.mark.parametrize("seed", ["langwatch-a", "langwatch-b", "langwatch-c"])
+def test_langwatch_api_key_true_positives(template, prefix, seed):
+    key = _langwatch_key(seed, prefix)
+    assert len(key) == 71
+    text = template.format(key)
+    matched = _langwatch(text)
+    assert len(matched) == 1
+    assert matched[0].confidence >= 0.95
+    assert matched[0].provider == "langwatch"
+    assert matched[0].severity == "high"
+    assert matched[0].is_likely_test_value is False
+    assert text[matched[0].span_start : matched[0].span_end] == key
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "sk-" + "lw-",  # prefix alone
+        "sk-" + "lw-...",  # the docs placeholder
+        "sk-" + "lw-your-api-key",
+        _langwatch_key("langwatch-a", id_len=15),
+        _langwatch_key("langwatch-a", id_len=17),
+        _langwatch_key("langwatch-a", secret_len=47),
+        _langwatch_key("langwatch-a", secret_len=49),
+        _LANGWATCH + "-old",  # glued to more key-like text
+        _LANGWATCH + "_2",
+        "my" + _LANGWATCH,  # prefix inside a longer word
+        "my-" + _LANGWATCH,
+        _LANGWATCH[:30] + "-" + _LANGWATCH[31:],  # outside the alphabet
+        _LANGWATCH[:22] + "-" + _LANGWATCH[23:],  # wrong separator
+        _LANGWATCH[:22] + _LANGWATCH[23:],  # no separator
+        _LANGWATCH[3:],  # body without the full prefix
+        _LANGWATCH.upper(),  # wrong case
+        # Families whose body the vendor source does not pin to this shape.
+        _langwatch_key("langwatch-a", "pat"),
+        "sk-" + "lw-" + _LANGWATCH[23:],  # legacy project key: 48 characters, no id
+    ],
+)
+def test_langwatch_api_key_true_negatives(text):
+    assert _langwatch(text) == []
+
+
+@pytest.mark.parametrize("fill", ["x", "X", "0", "A", "a"])
+@pytest.mark.parametrize("prefix", ["sk", "ik"])
+def test_langwatch_api_key_known_test_values(fill, prefix):
+    matched = _langwatch(f"LANGWATCH_API_KEY={prefix}-" + "lw-" + fill * 16 + "_" + fill * 48)
+    assert len(matched) == 1
+    assert matched[0].confidence == 0.15
+    assert matched[0].is_likely_test_value is True
+
+
+@pytest.mark.parametrize(
+    "template,generic",
+    [
+        ("Authorization: Bearer {}", "bearer_token"),
+        ('LANGWATCH_API_KEY="{}"', "generic_api_key_env"),
+    ],
+)
+@pytest.mark.parametrize("prefix", ["sk", "ik"])
+@pytest.mark.parametrize("seed", ["langwatch-a", "langwatch-b", "langwatch-c"])
+def test_langwatch_api_key_wins_over_generic(template, generic, prefix, seed):
+    text = template.format(_langwatch_key(seed, prefix))
+    # The generic pattern does match this text on its own...
+    assert [f.type for f in scan(text, types=[generic])] == [generic]
+    # ...but the specific pattern is the only finding after dedup.
+    assert [f.type for f in scan(text)] == ["langwatch_api_key"]
