@@ -9512,6 +9512,29 @@ PATTERN_TEST_CASES: dict[str, dict] = {
         ],
         "min_confidence": 0.90,
     },
+    # ── 2026-12-28 — LangWatch API key ('sk-lw-' / 'ik-lw-' + 16 + '_' + 48) ──
+    # SYNTHETIC keys, split so no contiguous key literal sits in source.
+    # Source: https://github.com/langwatch/langwatch/blob/186531d581e4899775ae48d85e12c4b4102bb381/modules/api-key/process/src/services/api-key-token.service.ts
+    "langwatch_api_key": {
+        "positives": [
+            "LANGWATCH_API_KEY=sk-" + "lw-qR6D0DAcH3XEfrXr_"
+            + "3tadw7xAiu25EemayBrplZDxqQBJYEZU0GixUQoY4zWbrWdh",
+            'langwatch.setup(api_key="sk-' + "lw-9tHEB8o6PPTbO1p5_"
+            + 'byZPEBPz2aAxKGVrc5t5CnkEiwXDfrArOINVB26SB72tDu9w")',
+            "OTEL_EXPORTER_OTLP_HEADERS=Authorization=Bearer ik-" + "lw-Ny67hlHWPqw5UutQ_"
+            + "fyvVfHqSygY5xlJghzTVVE8jZtkHPD4TY9ipLMfXJrp40Ksj",
+        ],
+        "negatives": [
+            # Secret one short, secret one long, lookup id one short.
+            "LANGWATCH_API_KEY=sk-" + "lw-qR6D0DAcH3XEfrXr_"
+            + "3tadw7xAiu25EemayBrplZDxqQBJYEZU0GixUQoY4zWbrWd",
+            "LANGWATCH_API_KEY=sk-" + "lw-qR6D0DAcH3XEfrXr_"
+            + "3tadw7xAiu25EemayBrplZDxqQBJYEZU0GixUQoY4zWbrWdhA",
+            "LANGWATCH_API_KEY=sk-" + "lw-qR6D0DAcH3XEfrX_"
+            + "3tadw7xAiu25EemayBrplZDxqQBJYEZU0GixUQoY4zWbrWdh",
+        ],
+        "min_confidence": 0.95,
+    },
 }
 
 # fmt: on
