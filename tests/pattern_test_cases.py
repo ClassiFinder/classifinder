@@ -9512,6 +9512,22 @@ PATTERN_TEST_CASES: dict[str, dict] = {
         ],
         "min_confidence": 0.90,
     },
+    # ── 2026-12-29 — Weblate API token ('wlu_' / 'wlp_' / 'wls_' + 36 alnum) ──
+    # SYNTHETIC tokens, split so no contiguous token literal sits in source.
+    # Source: https://github.com/WeblateOrg/weblate/blob/2f9cde7498f2c9c4ddfc4d600d6ce92b2ca74472/weblate/utils/token.py
+    "weblate_api_token": {
+        "positives": [
+            "WLC_KEY=wl" + "u_rqzO69WLqeMr5okH9tBhfLkDrEnXytdrLrYz",
+            "Authorization: Token wl" + "p_bSikFpEWmcZhcEjcE7MmupzRHqipYW9lf2z3",
+            "https://weblate.example.com/api/ = wl" + "s_qyjpmT4JYZNQxGypQxIwxrzNlvHAKg1whdxi",
+        ],
+        "negatives": [
+            "WLC_KEY=wl" + "u_rqzO69WLqeMr5okH9tBhfLkDrEnXytdrLrY",  # 35
+            "WLC_KEY=wl" + "u_rqzO69WLqeMr5okH9tBhfLkDrEnXytdrLrYzZ",  # 37
+            "WLC_KEY=wl" + "x_rqzO69WLqeMr5okH9tBhfLkDrEnXytdrLrYz",  # unknown scope
+        ],
+        "min_confidence": 0.95,
+    },
 }
 
 # fmt: on

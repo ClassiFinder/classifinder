@@ -28322,3 +28322,90 @@ def test_checkly_api_key_identifiers_not_matched(text):
 )
 def test_batch_2026_12_21_true_negatives(pid, text):
     assert _b21(text, pid) == []
+
+
+# ═══════════════════════════════════════════════
+# WEBLATE API TOKEN (2026-12-29)
+# ═══════════════════════════════════════════════
+# 'wlu_' (user) / 'wlp_' (project) / 'wls_' (site-wide) + 36 alphanumeric.
+# Tokens below are SYNTHETIC and joined at runtime.
+# Source: https://github.com/WeblateOrg/weblate/blob/2f9cde7498f2c9c4ddfc4d600d6ce92b2ca74472/weblate/utils/token.py
+_WEBLATE_BODY = "rqzO69WLqeMr5okH9tBhfLkDrEnXytdrLrYz"
+_WEBLATE_TOKENS = [
+    "wl" + "u_" + _WEBLATE_BODY,
+    "wl" + "p_" + "bSikFpEWmcZhcEjcE7MmupzRHqipYW9lf2z3",
+    "wl" + "s_" + "qyjpmT4JYZNQxGypQxIwxrzNlvHAKg1whdxi",
+]
+
+
+def _weblate(text):
+    return [f for f in scan(text, min_confidence=0.01) if f.type == "weblate_api_token"]
+
+
+@pytest.mark.parametrize(
+    "template",
+    [
+        "{}",
+        "WLC_KEY={}",
+        "[keys]\nhttps://hosted.weblate.org/api/ = {}\n",
+        'curl -H "Authorization: Token {}" https://hosted.weblate.org/api/',
+        "Authorization: Bearer {}",
+        "The token is {}.",
+    ],
+)
+@pytest.mark.parametrize("token", _WEBLATE_TOKENS, ids=["user", "project", "site"])
+def test_weblate_api_token_true_positives(template, token):
+    assert len(token) == 40
+    text = template.format(token)
+    matched = _weblate(text)
+    assert len(matched) == 1
+    assert matched[0].confidence >= 0.95
+    assert matched[0].provider == "weblate"
+    assert matched[0].severity == "high"
+    assert matched[0].is_likely_test_value is False
+    assert text[matched[0].span_start : matched[0].span_end] == token
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "wl" + "u_",  # prefix alone
+        "wl" + "u_" + "YOUR-TOKEN",  # placeholder
+        "wl" + "u_" + _WEBLATE_BODY[:-1],  # one character short
+        "wl" + "u_" + _WEBLATE_BODY + "Z",  # one character long
+        "wl" + "u_" + _WEBLATE_BODY + "_v2",  # longer identifier
+        "wl" + "u_" + _WEBLATE_BODY[:18] + "-" + _WEBLATE_BODY[19:],  # wrong charset
+        "WL" + "U_" + _WEBLATE_BODY,  # wrong case
+        "wl" + "x_" + _WEBLATE_BODY,  # unknown scope
+        "wl" + "u-" + _WEBLATE_BODY,  # wrong separator
+        "a" + "wl" + "u_" + _WEBLATE_BODY,  # prefix inside a longer word
+        "my_" + "wl" + "u_" + _WEBLATE_BODY,
+        # get_token() also makes this short-lived state value; not an API token.
+        "discovery_" + _WEBLATE_BODY,
+    ],
+)
+def test_weblate_api_token_true_negatives(text):
+    assert _weblate(text) == []
+
+
+@pytest.mark.parametrize("scope", ["u", "p", "s"])
+@pytest.mark.parametrize("fill", ["x", "X", "0", "a", "A"])
+def test_weblate_api_token_known_test_values(scope, fill):
+    matched = _weblate("WLC_KEY=" + "wl" + scope + "_" + fill * 36)
+    assert len(matched) == 1
+    assert matched[0].confidence == 0.15
+    assert matched[0].is_likely_test_value is True
+
+
+@pytest.mark.parametrize(
+    "text,generic",
+    [
+        ("WEBLATE_API_KEY=" + _WEBLATE_TOKENS[0], "generic_api_key_env"),
+        ("Authorization: Token " + _WEBLATE_TOKENS[0], "authorization_token_header"),
+    ],
+)
+def test_weblate_api_token_wins_over_generic(text, generic):
+    # The generic pattern matches this text on its own...
+    assert [f.type for f in scan(text, types=[generic])] == [generic]
+    # ...but the specific pattern is the only finding after dedup.
+    assert [f.type for f in scan(text)] == ["weblate_api_token"]
