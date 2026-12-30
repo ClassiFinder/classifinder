@@ -28322,3 +28322,47 @@ def test_checkly_api_key_identifiers_not_matched(text):
 )
 def test_batch_2026_12_21_true_negatives(pid, text):
     assert _b21(text, pid) == []
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+# PAPRA API KEY (2026-12-30)
+# ═══════════════════════════════════════════════════════════════════════════
+# 'ppapi' (API_KEY_PREFIX) + '_' + 64 characters of [A-Za-z0-9]. SYNTHETIC body.
+# Source: https://github.com/papra-hq/papra/blob/main/apps/papra-server/src/modules/api-keys/api-keys.constants.ts
+
+_PAPRA_KEY = "ppapi" + "_" + "iroo89ZBI23NoGJPG6cnMnI6WYdchW05DnANtk35YERMuO5LbtTsLm0z1xlIHMs7"
+
+
+def _papra(text):
+    return [f for f in scan(text, min_confidence=0.0) if f.type == "papra_api_key"]
+
+
+def test_papra_api_key_true_positive():
+    text = "PAPRA_API_KEY=" + _PAPRA_KEY
+    hits = _papra(text)
+    assert len(hits) == 1
+    assert hits[0].confidence >= 0.95
+    assert hits[0].severity == "high"
+    assert text[hits[0].span_start : hits[0].span_end] == _PAPRA_KEY
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        _PAPRA_KEY[:-1],
+        _PAPRA_KEY + "Q",
+        _PAPRA_KEY + "_tail",
+        "x" + _PAPRA_KEY,
+        "ppapi" + "-" + "iroo89ZBI23NoGJPG6cnMnI6WYdchW05DnANtk35YERMuO5LbtTsLm0z1xlIHMs7",
+    ],
+)
+def test_papra_api_key_true_negatives(text):
+    assert _papra("PAPRA_API_KEY=" + text) == []
+
+
+@pytest.mark.parametrize("fill", ["0", "a", "x", "X"])
+def test_papra_api_key_known_test_value(fill):
+    hits = _papra("PAPRA_API_KEY=" + "ppapi" + "_" + fill * 64)
+    assert len(hits) == 1
+    assert hits[0].confidence == pytest.approx(0.15)
+
