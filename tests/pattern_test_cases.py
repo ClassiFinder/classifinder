@@ -9512,6 +9512,25 @@ PATTERN_TEST_CASES: dict[str, dict] = {
         ],
         "min_confidence": 0.90,
     },
+    # ── 2026-12-30 — Papra API key ('ppapi_' + 64 alphanumeric = 70 chars) ──
+    # SYNTHETIC bodies (SHA-256 over 'classifinder-papra-synthetic-<n>'), split so
+    # no contiguous key literal sits in source.
+    # Source: https://github.com/papra-hq/papra/blob/main/apps/papra-server/src/modules/api-keys/api-keys.constants.ts
+    "papra_api_key": {
+        "positives": [
+            "PAPRA_API_KEY=ppapi" + "_" + "iroo89ZBI23NoGJPG6cnMnI6WYdchW05DnANtk35YERMuO5LbtTsLm0z1xlIHMs7",
+            'curl -H "Authorization: Bearer ppapi' + '_' + 'TSYJw7mraH3H5B3g3JC0kQCqATCZLDvo1JAJ4fj9WMF69spIbA6mFWSl6i2J58Qa"',
+        ],
+        "negatives": [
+            # 63-char body; 65-char body; '-' in body; glued prefix; prose.
+            "PAPRA_API_KEY=ppapi" + "_" + "iroo89ZBI23NoGJPG6cnMnI6WYdchW05DnANtk35YERMuO5LbtTsLm0z1xlIHMs",
+            "PAPRA_API_KEY=ppapi" + "_" + "iroo89ZBI23NoGJPG6cnMnI6WYdchW05DnANtk35YERMuO5LbtTsLm0z1xlIHMs7Q",
+            "PAPRA_API_KEY=ppapi" + "_" + "iroo89ZBI23NoGJPG6cnMnI6WYdchW-5DnANtk35YERMuO5LbtTsLm0z1xlIHMs7",
+            "PAPRA_API_KEY=xppapi" + "_" + "iroo89ZBI23NoGJPG6cnMnI6WYdchW05DnANtk35YERMuO5LbtTsLm0z1xlIHMs7",
+            "Papra API keys start with ppapi_ followed by 64 characters",
+        ],
+        "min_confidence": 0.90,
+    },
 }
 
 # fmt: on
