@@ -28322,3 +28322,48 @@ def test_checkly_api_key_identifiers_not_matched(text):
 )
 def test_batch_2026_12_21_true_negatives(pid, text):
     assert _b21(text, pid) == []
+
+
+# ═════════════════════════════════════════════════════════════════
+# MIDDAY API KEY (2026-12-31)
+# ═════════════════════════════════════════════════════════════════
+# 'mid_' + randomBytes(32).toString("hex"), 68 characters. SYNTHETIC body.
+# Source: https://github.com/midday-ai/midday/blob/main/packages/db/src/utils/api-keys.ts
+
+_MIDDAY_KEY = "mid" + "_" + "fd4361cd6d821f9f160d394d19015e5aa63acfe60e3f55c11427d873955730f8"
+
+
+def _midday(text):
+    return [f for f in scan(text, min_confidence=0.0) if f.type == "midday_api_key"]
+
+
+def test_midday_api_key_true_positive():
+    text = "MIDDAY_API_KEY=" + _MIDDAY_KEY
+    hits = _midday(text)
+    assert len(hits) == 1
+    assert hits[0].confidence >= 0.95
+    assert hits[0].severity == "high"
+    assert text[hits[0].span_start : hits[0].span_end] == _MIDDAY_KEY
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        _MIDDAY_KEY[:-1],
+        _MIDDAY_KEY + "a",
+        _MIDDAY_KEY + "_tail",
+        "x" + _MIDDAY_KEY,
+        "pyra-" + _MIDDAY_KEY,
+        _MIDDAY_KEY[:4] + _MIDDAY_KEY[4:].upper(),
+        _MIDDAY_KEY.replace("_", "-"),
+    ],
+)
+def test_midday_api_key_true_negatives(text):
+    assert _midday("MIDDAY_API_KEY=" + text) == []
+
+
+@pytest.mark.parametrize("fill", ["0", "1", "a", "f"])
+def test_midday_api_key_known_test_value(fill):
+    hits = _midday("MIDDAY_API_KEY=" + "mid" + "_" + fill * 64)
+    assert len(hits) == 1
+    assert hits[0].confidence == pytest.approx(0.15)
