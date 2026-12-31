@@ -9512,6 +9512,25 @@ PATTERN_TEST_CASES: dict[str, dict] = {
         ],
         "min_confidence": 0.90,
     },
+    # ── 2026-12-31 — Midday API key ('mid_' + 64 lowercase hex = 68 chars) ──
+    # SYNTHETIC bodies (SHA-256 over 'classifinder-midday-synthetic-<n>'), split so
+    # no contiguous key literal sits in source.
+    # Source: https://github.com/midday-ai/midday/blob/main/packages/db/src/utils/api-keys.ts
+    "midday_api_key": {
+        "positives": [
+            "MIDDAY_API_KEY=mid" + "_" + "fd4361cd6d821f9f160d394d19015e5aa63acfe60e3f55c11427d873955730f8",
+            'curl -H "Authorization: Bearer mid' + '_' + '38e31b11097d58cf01b347185aff8fc72356eaa4d72605f90dbc39b2918eec10"',
+        ],
+        "negatives": [
+            # 63-char body; 65-char body; uppercase hex; glued prefix; prose.
+            "MIDDAY_API_KEY=mid" + "_" + "fd4361cd6d821f9f160d394d19015e5aa63acfe60e3f55c11427d873955730f",
+            "MIDDAY_API_KEY=mid" + "_" + "fd4361cd6d821f9f160d394d19015e5aa63acfe60e3f55c11427d873955730f8a",
+            "MIDDAY_API_KEY=mid" + "_" + "FD4361CD6D821F9F160D394D19015E5AA63ACFE60E3F55C11427D873955730F8",
+            "MIDDAY_API_KEY=xmid" + "_" + "fd4361cd6d821f9f160d394d19015e5aa63acfe60e3f55c11427d873955730f8",
+            "Midday API keys start with mid_ followed by 64 hex characters",
+        ],
+        "min_confidence": 0.90,
+    },
 }
 
 # fmt: on
