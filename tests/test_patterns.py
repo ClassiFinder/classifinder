@@ -28322,3 +28322,65 @@ def test_checkly_api_key_identifiers_not_matched(text):
 )
 def test_batch_2026_12_21_true_negatives(pid, text):
     assert _b21(text, pid) == []
+
+
+# ═══════════════════════════════════════════════
+# 2027-01-01 — karakeep_api_key
+# ═══════════════════════════════════════════════
+# SYNTHETIC key, split so no contiguous key literal sits in source. Format from
+# the vendor's own generator (packages/trpc/auth.ts).
+_KARAKEEP_KEY = "ak" + "2_" + "7c1e9a4f0b2d8e6a3f51" + "_" + "9b3f7d1a5c8e2046bd19f4a7c3e58d02"
+
+
+def _karakeep(text):
+    return [f for f in scan(text, min_confidence=0.01) if f.type == "karakeep_api_key"]
+
+
+@pytest.mark.parametrize(
+    "carrier",
+    [
+        "{k}",
+        "KARAKEEP_API_KEY={k}",
+        'token: "{k}"',
+        'curl -H "Authorization: Bearer {k}" https://karakeep.example.com/api/v1/bookmarks',
+    ],
+)
+def test_karakeep_api_key_true_positive(carrier):
+    text = carrier.format(k=_KARAKEEP_KEY)
+    matched = _karakeep(text)
+    assert len(matched) == 1, text
+    f = matched[0]
+    assert f.confidence >= 0.95
+    assert f.provider == "karakeep"
+    assert f.severity == "high"
+    assert f.is_likely_test_value is False
+    assert text[f.span_start : f.span_end] == _KARAKEEP_KEY
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        _KARAKEEP_KEY[:-1],  # 31-hex secret
+        _KARAKEEP_KEY + "0",  # 33-hex secret
+        "ak" + "2_" + "7c1e9a4f0b2d8e6a3f5" + _KARAKEEP_KEY[24:],  # 19-hex keyId
+        "ak" + "1_" + _KARAKEEP_KEY[4:],  # legacy prefix: widths unverified
+        _KARAKEEP_KEY.upper(),
+        "br" + _KARAKEEP_KEY,  # glued to a longer identifier
+        _KARAKEEP_KEY + "_backup",
+    ],
+)
+def test_karakeep_api_key_true_negative(text):
+    assert _karakeep(text) == []
+
+
+@pytest.mark.parametrize("fill", ["0", "a", "f"])
+def test_karakeep_api_key_known_test_values(fill):
+    matched = _karakeep("KARAKEEP_API_KEY=ak" + "2_" + fill * 20 + "_" + fill * 32)
+    assert len(matched) == 1
+    assert matched[0].confidence == 0.15
+    assert matched[0].is_likely_test_value is True
+
+
+def test_karakeep_api_key_does_not_collide():
+    types = [f.type for f in scan("KARAKEEP_API_KEY=" + _KARAKEEP_KEY, min_confidence=0.01)]
+    assert types == ["karakeep_api_key"], types
