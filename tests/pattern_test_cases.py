@@ -9512,6 +9512,19 @@ PATTERN_TEST_CASES: dict[str, dict] = {
         ],
         "min_confidence": 0.90,
     },
+    # Source: https://github.com/karakeep-app/karakeep/blob/main/packages/trpc/auth.ts
+    "karakeep_api_key": {
+        "positives": [
+            "KARAKEEP_API_KEY=ak" + "2_7c1e9a4f0b2d8e6a3f51_9b3f7d1a5c8e2046bd19f4a7c3e58d02",
+            'token: "ak' + '2_0d4a8f2c6e1b9a37c5f2_e81c4a97f03b5d62a9c7e1f4b8d20536"',
+        ],
+        "negatives": [
+            "KARAKEEP_API_KEY=ak" + "2_7c1e9a4f0b2d8e6a3f51_9b3f7d1a5c8e2046bd19f4a7c3e58d0",  # 31
+            "KARAKEEP_API_KEY=ak" + "2_7c1e9a4f0b2d8e6a3f5_9b3f7d1a5c8e2046bd19f4a7c3e58d02",  # 19
+            "KARAKEEP_API_KEY=ak" + "1_7c1e9a4f0b2d8e6a3f51_9b3f7d1a5c8e2046bd19f4a7c3e58d02",
+        ],
+        "min_confidence": 0.90,
+    },
 }
 
 # fmt: on
